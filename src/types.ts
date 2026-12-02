@@ -72,4 +72,9 @@ export interface BusinessProfile {
   phone: string;
 }
 
-export type AppTab = 'calendar' | 'weekly' | 'daily' | 'kindergartens' | 'animals';
+export type AppTab =
+  | 'calendar'
+  | 'weekly'
+  | 'daily'
+  | 'kindergartens'
+  | 'animals';

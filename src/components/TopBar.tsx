@@ -11,21 +11,31 @@ import { AppTab } from '../types';
 interface TopBarProps {
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
+  onOpenGuide: () => void;
   onOpenDailyReport: () => void;
   businessName: string;
 }
 
-const NAV_ITEMS: { id: AppTab; label: string; mobileLabel: string; icon: typeof CalendarDays }[] = [
-  { id: 'calendar', label: 'לוח חודשי', mobileLabel: 'חודשי', icon: CalendarDays },
-  { id: 'weekly', label: 'תצוגה שבועית', mobileLabel: 'שבועי', icon: CalendarRange },
-  { id: 'daily', label: 'סדר יום', mobileLabel: 'יומי', icon: ClipboardList },
-  { id: 'kindergartens', label: 'גנים ולקוחות', mobileLabel: 'גנים', icon: Building2 },
-  { id: 'animals', label: 'החיות שלי', mobileLabel: 'חיות', icon: PawPrint },
+const DESKTOP_NAV_ITEMS: { id: AppTab; label: string }[] = [
+  { id: 'calendar', label: 'לוח חודשי' },
+  { id: 'weekly', label: 'תצוגה שבועית' },
+  { id: 'daily', label: 'סדר יום' },
+  { id: 'kindergartens', label: 'גנים ולקוחות' },
+  { id: 'animals', label: 'החיות שלי' },
+];
+
+const MOBILE_NAV_ITEMS: { id: AppTab; mobileLabel: string; icon: typeof CalendarDays }[] = [
+  { id: 'calendar', mobileLabel: 'חודשי', icon: CalendarDays },
+  { id: 'weekly', mobileLabel: 'שבועי', icon: CalendarRange },
+  { id: 'daily', mobileLabel: 'יומי', icon: ClipboardList },
+  { id: 'kindergartens', mobileLabel: 'גנים', icon: Building2 },
+  { id: 'animals', mobileLabel: 'חיות', icon: PawPrint },
 ];
 
 export function TopBar({
   activeTab,
   onSelectTab,
+  onOpenGuide,
   onOpenDailyReport,
   businessName,
 }: TopBarProps) {
@@ -42,12 +52,12 @@ export function TopBar({
             {businessName}
           </button>
 
-          {/* Zone 2: 5 Single-Line Navigation Links */}
+          {/* Zone 2: Desktop Navigation Links */}
           <nav
             aria-label="ניווט ראשי"
-            className="hidden md:flex items-center gap-6 text-sm font-medium"
+            className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-medium"
           >
-            {NAV_ITEMS.map((item) => {
+            {DESKTOP_NAV_ITEMS.map((item) => {
               const isActive = activeTab === item.id;
               return (
                 <button
@@ -64,6 +74,13 @@ export function TopBar({
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="py-2 border-b-2 border-transparent text-white/85 hover:text-white hover:border-white/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FDE047]"
+            >
+              מדריך וסרטון
+            </button>
           </nav>
 
           {/* Zone 3: Single Primary CTA (Daily Report) */}
@@ -86,7 +103,7 @@ export function TopBar({
         className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#CBD5CE] shadow-md"
       >
         <div className="grid grid-cols-5 h-12">
-          {NAV_ITEMS.map((item) => {
+          {MOBILE_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (

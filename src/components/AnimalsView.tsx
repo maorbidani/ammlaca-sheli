@@ -23,6 +23,7 @@ interface AnimalsViewProps {
   onImportBackup: (json: string) => { ok: boolean; error?: string };
   onClearSessions: () => void;
   onResetDemo: () => void;
+  onOpenGuide: () => void;
 }
 
 const CATEGORIES = ['יונקים', 'ציפורים', 'זוחלים', 'פרוקי רגליים', 'אחר'];
@@ -39,6 +40,7 @@ export function AnimalsView({
   onImportBackup,
   onClearSessions,
   onResetDemo,
+  onOpenGuide,
 }: AnimalsViewProps) {
   const [name, setName] = useState('');
   const [category, setCategory] = useState('יונקים');
@@ -110,7 +112,16 @@ export function AnimalsView({
           </p>
         </div>
 
-        <PWAInstallButton compact />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] bg-white border border-[#CBD5CE] hover:border-[#0F764A] text-[#0F764A] text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+          >
+            מדריך וסרטון הדגמה
+          </button>
+          <PWAInstallButton compact />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

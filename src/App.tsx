@@ -10,10 +10,13 @@ import { MonthSyncModal } from './components/MonthSyncModal';
 import { PWAInstallButton } from './components/PWAInstallBanner';
 import { TopBar } from './components/TopBar';
 import { WeeklyScheduleView } from './components/WeeklyScheduleView';
+import { WelcomeOnboardingModal } from './components/WelcomeOnboardingModal';
 import { useAppStorage } from './hooks/useAppStorage';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import { ActivitySession, Animal, AppTab, Kindergarten, MonthSyncCandidate } from './types';
 import { formatIsoDate, getYearMonth } from './utils/scheduleHelpers';
+
+const ONBOARDING_KEY = 'geula_animals_onboarding_seen_v1';
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -38,6 +41,14 @@ export default function App() {
   const isOnline = useOnlineStatus();
   const todayIso = useMemo(() => formatIsoDate(new Date()), []);
   const [activeTab, setActiveTab] = useState<AppTab>('calendar');
+  const [showWelcomeGuide, setShowWelcomeGuide] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(ONBOARDING_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
+
   const [currentYearMonth, setCurrentYearMonth] = useState<string>(() =>
     getYearMonth(todayIso)
   );
@@ -63,6 +74,16 @@ export default function App() {
     setTimeout(() => {
       setToast((prev) => (prev === message ? null : prev));
     }, 3200);
+  };
+
+  const handleCloseWelcomeGuide = () => {
+    try {
+      localStorage.setItem(ONBOARDING_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+    setShowWelcomeGuide(false);
+    setActiveTab('calendar');
   };
 
   const kindergartensMap = useMemo(() => {
@@ -217,6 +238,7 @@ export default function App() {
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
+        onOpenGuide={() => setShowWelcomeGuide(true)}
         onOpenDailyReport={() => setReportModalDate(selectedDate || todayIso)}
         businessName={profile.businessName}
       />
@@ -311,9 +333,15 @@ export default function App() {
               resetToDemoData();
               showToast('שוחזרו נתוני הדוגמה');
             }}
+            onOpenGuide={() => setShowWelcomeGuide(true)}
           />
         )}
       </main>
+
+      {/* Full-Screen Blocking Entry Guide & Demo Video Overlay */}
+      {showWelcomeGuide && (
+        <WelcomeOnboardingModal onClose={handleCloseWelcomeGuide} />
+      )}
 
       {activityModalState.open && (
         <ActivityModal

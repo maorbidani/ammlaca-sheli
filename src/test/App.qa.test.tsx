@@ -4,7 +4,83 @@ import { describe, expect, it, vi } from 'vitest';
 import App from '../App';
 
 describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה שלי', () => {
+  it('opens on the full-screen blocking Welcome Guide & Demo Video modal, steps through explanation windows, controls video scenes, and enters app via button below explanation panel', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const blockingDialog = screen.getByRole('dialog');
+    expect(
+      within(blockingDialog).getByRole('heading', {
+        name: /מדריך הפתיחה — ממלכת החיות של גאולה/i,
+      })
+    ).toBeInTheDocument();
+    expect(within(blockingDialog).getByText('חלון 1 מתוך 5')).toBeInTheDocument();
+
+    // Verify "כניסה ללוח החודשי" button sits OUTSIDE / BELOW the main explanation card
+    const explanationHeading = within(blockingDialog).getByRole('heading', {
+      name: /מדריך הפתיחה — ממלכת החיות של גאולה/i,
+    });
+    const mainExplanationCard = explanationHeading.closest('.bg-white.border-2');
+    const calendarEnterBtn = within(blockingDialog).getByRole('button', {
+      name: /כניסה ללוח החודשי/i,
+    });
+    expect(mainExplanationCard).not.toBeNull();
+    expect(mainExplanationCard?.contains(calendarEnterBtn)).toBe(false);
+
+    // Step forward and back through process windows
+    await user.click(within(blockingDialog).getByRole('button', { name: /דף הבא/i }));
+    expect(within(blockingDialog).getByText('חלון 2 מתוך 5')).toBeInTheDocument();
+    expect(
+      within(blockingDialog).getByText(/קביעת לו"ז חודשי, שבועי ויומי עד הדקה/i)
+    ).toBeInTheDocument();
+
+    await user.click(within(blockingDialog).getByRole('button', { name: /דף קודם/i }));
+    expect(within(blockingDialog).getByText('חלון 1 מתוך 5')).toBeInTheDocument();
+
+    // Switch to Demo Video tab inside the modal and control scenes
+    await user.click(
+      within(blockingDialog).getByRole('button', { name: /הפעל סרטון הדגמה/i })
+    );
+    await user.click(
+      within(blockingDialog).getByRole('button', { name: /6\. הפקת דו״ח יומי/i })
+    );
+    expect(within(blockingDialog).getByText('סצנה 6 מתוך 6')).toBeInTheDocument();
+    expect(
+      within(blockingDialog).getByText('דו״ח יומי מסכם — סוף יום')
+    ).toBeInTheDocument();
+
+    await user.click(within(blockingDialog).getByRole('button', { name: /השהה סרטון/i }));
+    expect(
+      within(blockingDialog).getByRole('button', { name: /נגן סרטון/i })
+    ).toBeInTheDocument();
+
+    // Enter main Monthly Calendar app via the button below the explanation panel
+    await user.click(calendarEnterBtn);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /פעילות חדשה/i })).toBeInTheDocument();
+    expect(localStorage.getItem('geula_animals_onboarding_seen_v1')).toBe('1');
+  });
+
+  it('dismisses the blocking Welcome Guide modal with both דלג and X buttons', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'דלג' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(localStorage.getItem('geula_animals_onboarding_seen_v1')).toBe('1');
+
+    // Re-open from TopBar and close with X
+    await user.click(screen.getAllByRole('button', { name: /מדריך וסרטון/i })[0]);
+    const reopened = screen.getByRole('dialog');
+    await user.click(
+      within(reopened).getByRole('button', { name: 'סגור חלון הדרכה' })
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('navigates across Monthly, Weekly, Daily, Kindergartens, and Animals views smoothly', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
     const user = userEvent.setup();
     render(<App />);
 
@@ -34,6 +110,7 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
   });
 
   it('prevents repeating animals by alerting about the last animal brought to גן סמדר', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
     const user = userEvent.setup();
     render(<App />);
 
@@ -55,6 +132,7 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
   });
 
   it('validates end time > start time and adds weekly recurring sessions with exact minutes', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
     const user = userEvent.setup();
     render(<App />);
 
@@ -68,14 +146,12 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
     fireEvent.change(startInput, { target: { value: '11:20' } });
 
     const endInput = within(dialog).getByLabelText(/שעת סיום/i);
-    // Negative validation test: end time earlier than start time
     fireEvent.change(endInput, { target: { value: '10:00' } });
     await user.click(within(dialog).getByRole('button', { name: /הוסף ליומן/i }));
     expect(
       within(dialog).getByText('שעת הסיום צריכה להיות מאוחרת משעת ההתחלה.')
     ).toBeInTheDocument();
 
-    // Valid exact-minute end time
     fireEvent.change(endInput, { target: { value: '12:05' } });
     const repeatCheckbox = within(dialog).getByRole('checkbox');
     await user.click(repeatCheckbox);
@@ -88,10 +164,10 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
   });
 
   it('supports multiple kindergartens on the same day, weekly view status toggling, and adding a kindergarten', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
     const user = userEvent.setup();
     render(<App />);
 
-    // Add a new kindergarten via Kindergartens tab
     await user.click(screen.getByRole('button', { name: 'גנים ולקוחות' }));
     await user.click(screen.getByRole('button', { name: /הוסף גן \/ לקוח/i }));
     const kgDialog = screen.getByRole('dialog');
@@ -100,7 +176,6 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
     await user.click(within(kgDialog).getByRole('button', { name: 'שמור' }));
     expect(screen.getAllByText('מעון תמר').length).toBeGreaterThanOrEqual(1);
 
-    // Switch to Weekly View and verify week navigation + status toggle
     const weeklyButtons = screen.getAllByRole('button', { name: /תצוגה שבועית/i });
     await user.click(weeklyButtons[0]);
     const statusButtons = screen.getAllByRole('button', { name: /סמן כ/i });
@@ -109,6 +184,7 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
   });
 
   it('syncs the next month from the current month preserving times and previous animal alerts', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
     const user = userEvent.setup();
     render(<App />);
 
@@ -130,6 +206,7 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
   });
 
   it('generates End-of-Day report with times, phones, animals, and copies text to clipboard', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
     const user = userEvent.setup();
     const writeSpy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     render(<App />);
@@ -146,7 +223,8 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
     expect(await within(dialog).findByText('הדו״ח הועתק!')).toBeInTheDocument();
   });
 
-  it('allows adding animals and clearing/restoring schedule safely', async () => {
+  it('allows adding animals and revisiting guide cleanly', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
     const user = userEvent.setup();
     render(<App />);
 
@@ -157,9 +235,18 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
     );
     await user.click(screen.getByRole('button', { name: 'הוסף חיה' }));
     expect(screen.getByText('אוגר סורי')).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: /מדריך וסרטון/i })[0]);
+    const guideDialog = screen.getByRole('dialog');
+    expect(
+      within(guideDialog).getByRole('heading', {
+        name: /מדריך הפתיחה — ממלכת החיות של גאולה/i,
+      })
+    ).toBeInTheDocument();
   });
 
   it('triggers native PWA beforeinstallprompt directly when user clicks התקן אותי כאפליקציה', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
     const user = userEvent.setup();
     render(<App />);
 
@@ -181,6 +268,150 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
     await waitFor(() => {
       expect(mockPrompt).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('shows tailored iPhone Safari Add-to-Home-Screen instructions on iOS devices', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const originalUA = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', {
+      value:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
+      configurable: true,
+    });
+
+    try {
+      const user = userEvent.setup();
+      render(<App />);
+
+      const installBtn = screen.getByRole('button', {
+        name: /התקן אותי כאפליקציה/i,
+      });
+      await user.click(installBtn);
+
+      const guideDialog = screen.getByRole('dialog');
+      expect(
+        within(guideDialog).getByText(/הוראות הוספה מהירות למכשירי אייפון ואייפד/i)
+      ).toBeInTheDocument();
+      expect(
+        within(guideDialog).getByText(/הוסף למסך הבית \(Add to Home Screen\)/i)
+      ).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: originalUA,
+        configurable: true,
+      });
+    }
+  });
+
+  it('shows tailored Chrome-on-iOS Share instructions when running Chrome on iPhone', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const originalUA = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', {
+      value:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/123.0.0.0 Mobile/15E148 Safari/604.1',
+      configurable: true,
+    });
+
+    try {
+      const user = userEvent.setup();
+      render(<App />);
+
+      await user.click(
+        screen.getByRole('button', { name: /התקן אותי כאפליקציה/i })
+      );
+
+      const guideDialog = screen.getByRole('dialog');
+      expect(
+        within(guideDialog).getByText(/בשורת הכתובת למעלה בדפדפן Chrome/i)
+      ).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: originalUA,
+        configurable: true,
+      });
+    }
+  });
+
+  it('deletes an existing activity session and updates the schedule cleanly', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'סדר יום' }));
+    const editButtons = screen.getAllByRole('button', { name: /עריכה/i });
+    const initialCount = editButtons.length;
+    await user.click(editButtons[0]);
+
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /מחק/i }));
+
+    expect(await screen.findByText('הפעילות נמחקה מהיומן')).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: /עריכה/i }).length).toBe(
+      initialCount - 1
+    );
+  });
+
+  it('controls DemoVideoPlayer speed toggle and restart button inside the guide modal', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /הפעל סרטון הדגמה/i })
+    );
+
+    const speedBtn = within(dialog).getByRole('button', { name: /מהירות: 1x/i });
+    await user.click(speedBtn);
+    expect(
+      within(dialog).getByRole('button', { name: /מהירות: 1\.5x/i })
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /4\. מניעת חזרה על חיה/i })
+    );
+    expect(within(dialog).getByText('סצנה 4 מתוך 6')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: /מההתחלה/i }));
+    expect(within(dialog).getByText('סצנה 1 מתוך 6')).toBeInTheDocument();
+  });
+
+  it('exports backup JSON and handles clearing & restoring demo sessions safely', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    const createObjectUrlSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:mock-url');
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, 'revokeObjectURL')
+      .mockImplementation(() => {});
+
+    try {
+      render(<App />);
+      await user.click(screen.getByRole('button', { name: 'החיות שלי' }));
+
+      await user.click(
+        screen.getByRole('button', { name: /הורד קובץ גיבוי/i })
+      );
+      expect(screen.getByText('קובץ הגיבוי הורד בהצלחה.')).toBeInTheDocument();
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+
+      await user.click(
+        screen.getByRole('button', {
+          name: /נקה את כל הפעילויות ביומן \(התחל דף חלק\)/i,
+        })
+      );
+      await user.click(screen.getByRole('button', { name: 'אישור' }));
+      expect(await screen.findByText('היומן נוקה')).toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole('button', { name: /שחזר נתוני דוגמה/i })
+      );
+      await user.click(screen.getByRole('button', { name: 'אישור' }));
+      expect(await screen.findByText('שוחזרו נתוני הדוגמה')).toBeInTheDocument();
+    } finally {
+      createObjectUrlSpy.mockRestore();
+      revokeObjectUrlSpy.mockRestore();
+    }
   });
 
   it('passes DOM accessibility checks: every button and image has an accessible name/alt', () => {

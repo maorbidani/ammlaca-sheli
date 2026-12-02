@@ -1,4 +1,11 @@
-import { Download, ExternalLink, Share, Smartphone, X } from 'lucide-react';
+import {
+  Download,
+  ExternalLink,
+  PlusSquare,
+  Share,
+  Smartphone,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -7,7 +14,8 @@ interface PWAInstallBannerProps {
 }
 
 export function PWAInstallButton({ compact = false }: PWAInstallBannerProps) {
-  const { isInstallable, isInstalled, isIOS, isInIframe, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, isIOSChrome, isInIframe, install } =
+    usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [dismissedBanner, setDismissedBanner] = useState(false);
 
@@ -25,7 +33,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallBannerProps) {
 
   const guideModal = showGuideModal && (
     <div
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="install-guide-title"
@@ -46,7 +54,11 @@ export function PWAInstallButton({ compact = false }: PWAInstallBannerProps) {
               >
                 התקנת &quot;הממלכה שלי&quot; לדף הבית
               </h3>
-              <p className="text-xs text-[#047857]">גישה מהירה מהמסך הראשי כאפליקציה</p>
+              <p className="text-xs text-[#047857]">
+                {isIOS
+                  ? 'הוראות הוספה מהירות למכשירי אייפון ואייפד'
+                  : 'גישה מהירה מהמסך הראשי כאפליקציה'}
+              </p>
             </div>
           </div>
           <button
@@ -61,17 +73,52 @@ export function PWAInstallButton({ compact = false }: PWAInstallBannerProps) {
 
         <div className="p-5 space-y-4 text-sm text-[#111C16]">
           {isIOS ? (
-            <ol className="space-y-3 list-decimal list-inside">
-              <li>
-                לחצי על כפתור ה<strong>שיתוף</strong> (<Share className="w-4 h-4 inline text-[#0F764A]" aria-hidden="true" />) בתחתית דפדפן Safari.
-              </li>
-              <li>
-                גללי מטה ובחרי באפשרות <strong>&quot;הוסף למסך הבית&quot; (Add to Home Screen)</strong>.
-              </li>
-              <li>
-                לחצי על <strong>&quot;הוסף&quot;</strong> — האפליקציה תופיע בדף הבית עם הלוגו <strong>הממלכה שלי</strong>.
-              </li>
-            </ol>
+            <div className="space-y-3">
+              <div className="p-3 rounded-xl bg-[#FFFBEB] border border-[#FCD34D] text-xs text-[#78350F] leading-relaxed">
+                באייפון ובאייפד מערכת ההפעלה של אפל מאפשרת הוספה למסך הבית דרך כפתור השיתוף של הדפדפן (בניגוד לאנדרואיד שמתקין בלחיצה אחת).
+              </div>
+
+              <ol className="space-y-3">
+                <li className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#F4F7F2] border border-[#CBD5CE]">
+                  <span className="w-6 h-6 rounded-full bg-[#0F764A] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                    1
+                  </span>
+                  <span>
+                    לחצי על כפתור ה<strong>שיתוף</strong> (
+                    <Share
+                      className="w-4 h-4 inline text-[#0F764A] mx-0.5"
+                      aria-hidden="true"
+                    />
+                    ){' '}
+                    {isIOSChrome
+                      ? 'בשורת הכתובת למעלה בדפדפן Chrome.'
+                      : 'בסרגל התחתון של דפדפן Safari.'}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#F4F7F2] border border-[#CBD5CE]">
+                  <span className="w-6 h-6 rounded-full bg-[#0F764A] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                    2
+                  </span>
+                  <span>
+                    גללי למטה בתפריט ובחרי{' '}
+                    <strong className="inline-flex items-center gap-1">
+                      <PlusSquare className="w-4 h-4 text-[#0F764A]" aria-hidden="true" />
+                      הוסף למסך הבית (Add to Home Screen)
+                    </strong>
+                    .
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#F4F7F2] border border-[#CBD5CE]">
+                  <span className="w-6 h-6 rounded-full bg-[#0F764A] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                    3
+                  </span>
+                  <span>
+                    לחצי על <strong>&quot;הוסף&quot;</strong> בפינה העליונה — האייקון{' '}
+                    <strong>הממלכה שלי</strong> יופיע מיד בדף הבית!
+                  </span>
+                </li>
+              </ol>
+            </div>
           ) : isInIframe ? (
             <div className="space-y-3">
               <p className="leading-relaxed">
@@ -92,11 +139,10 @@ export function PWAInstallButton({ compact = false }: PWAInstallBannerProps) {
             </div>
           ) : (
             <ol className="space-y-3 list-decimal list-inside">
+              <li>פתחי את תפריט הדפדפן (⋮ בפינה העליונה בכרום).</li>
               <li>
-                פתחי את תפריט הדפדפן (⋮ בפינה העליונה בכרום).
-              </li>
-              <li>
-                בחרי באפשרות <strong>&quot;התקן אפליקציה&quot;</strong> או <strong>&quot;הוסף למסך הבית&quot;</strong>.
+                בחרי באפשרות <strong>&quot;התקן אפליקציה&quot;</strong> או{' '}
+                <strong>&quot;הוסף למסך הבית&quot;</strong>.
               </li>
               <li>
                 אשרי את ההתקנה — האייקון <strong>&quot;הממלכה שלי&quot;</strong> יתווסף ישירות למסך הבית.
@@ -154,7 +200,9 @@ export function PWAInstallButton({ compact = false }: PWAInstallBannerProps) {
               הממלכה שלי — יומן העבודה של גאולה
             </h2>
             <p className="text-xs md:text-sm text-[#1E3A2F]">
-              התקיני ישירות לדף הבית של הטלפון או המחשב לגישה מהירה בלחיצה אחת.
+              {isIOS
+                ? 'הוסיפי למסך הבית באייפון בכפתור אחד פשוט לגישה מהירה.'
+                : 'התקיני ישירות לדף הבית של הטלפון או המחשב לגישה מהירה בלחיצה אחת.'}
             </p>
           </div>
         </div>
