@@ -99,7 +99,7 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
 
     await user.click(screen.getByRole('button', { name: 'גנים ולקוחות' }));
     expect(
-      screen.getByRole('heading', { name: 'גנים, מעונות, משפחתונים ולקוחות' })
+      screen.getByRole('heading', { name: 'גנים, מעונות, משפחתונים, חוגים ולקוחות' })
     ).toBeInTheDocument();
     expect(screen.getAllByText('גן סמדר').length).toBeGreaterThanOrEqual(1);
 
@@ -163,17 +163,24 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
     ).toBeInTheDocument();
   });
 
-  it('supports multiple kindergartens on the same day, weekly view status toggling, and adding a kindergarten', async () => {
+  it('supports multiple kindergartens on the same day, weekly view status toggling, and adding a kindergarten with all required fields', async () => {
     localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
     const user = userEvent.setup();
     render(<App />);
 
     await user.click(screen.getByRole('button', { name: 'גנים ולקוחות' }));
-    await user.click(screen.getByRole('button', { name: /הוסף גן \/ לקוח/i }));
+    await user.click(screen.getByRole('button', { name: /הוסף גן \/ חוג \/ לקוח/i }));
     const kgDialog = screen.getByRole('dialog');
     await user.type(within(kgDialog).getByPlaceholderText(/לדוגמה: גן סמדר/i), 'מעון תמר');
     await user.type(within(kgDialog).getByPlaceholderText('050-0000000'), '054-9998877');
-    await user.click(within(kgDialog).getByRole('button', { name: 'שמור' }));
+    await user.type(within(kgDialog).getByPlaceholderText('שם איש קשר'), 'תמר המנהלת');
+    await user.type(within(kgDialog).getByPlaceholderText('רחוב ומספר'), 'רח׳ הכלנית 5');
+    await user.type(within(kgDialog).getByPlaceholderText('לדוגמה: 350'), '420');
+    await user.type(
+      within(kgDialog).getByPlaceholderText('גילאי ילדים, שער כניסה וכו׳'),
+      'גילאי 2-3 בחצר מוצלת'
+    );
+    await user.click(within(kgDialog).getByRole('button', { name: 'שמור גן' }));
     expect(screen.getAllByText('מעון תמר').length).toBeGreaterThanOrEqual(1);
 
     const weeklyButtons = screen.getAllByRole('button', { name: /תצוגה שבועית/i });
@@ -412,6 +419,101 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
       createObjectUrlSpy.mockRestore();
       revokeObjectUrlSpy.mockRestore();
     }
+  });
+
+  it('displays actual kindergarten/daycare names instead of "גנים" count in Monthly, Weekly, and Daily views and shows End-of-Month financial summary', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    const writeSpy = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockResolvedValue(undefined);
+    render(<App />);
+
+    // Monthly view: must NOT show "1 גנים" or "2 גנים", must show place names & End-of-Month summary
+    expect(screen.queryByText(/\d+\s*גנים/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/גן סמדר/).length).toBeGreaterThanOrEqual(1);
+
+    const monthSummary = screen.getByRole('region', {
+      name: /סיכום סוף חודש וכספים/i,
+    });
+    expect(within(monthSummary).getByText('חוגים')).toBeInTheDocument();
+    expect(within(monthSummary).getByText('ימי הולדת')).toBeInTheDocument();
+    expect(within(monthSummary).getAllByText(/כלל רווחים:/).length).toBe(3);
+    expect(
+      within(monthSummary).getByText(/הרווחתי החודש בפועל \(בוצע\)/i)
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(monthSummary).getByRole('button', { name: /העתק סיכום חודשי/i })
+    );
+    expect(writeSpy).toHaveBeenCalled();
+    expect(
+      await within(monthSummary).findByText('הסיכום הועתק!')
+    ).toBeInTheDocument();
+
+    // Weekly view: must show place names instead of "גנים" count
+    const weeklyButtons = screen.getAllByRole('button', {
+      name: /תצוגה שבועית/i,
+    });
+    await user.click(weeklyButtons[0]);
+    expect(screen.queryByText(/·\s*\d+\s*גנים/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/גן סמדר/).length).toBeGreaterThanOrEqual(1);
+
+    // Daily view: must show place names instead of "גנים" count
+    await user.click(screen.getByRole('button', { name: 'סדר יום' }));
+    expect(screen.queryByText(/^\d+\s*גנים$/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/גן סמדר/).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('updates quick-add button text dynamically for חוג & יום הולדת and enforces all quick-add fields as required', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: /פעילות חדשה/i }));
+    const dialog = screen.getByRole('dialog');
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /הוסף גן \/ חוג \/ יום הולדת חדש/i })
+    );
+
+    const typeSelect = within(dialog).getAllByRole('combobox')[0];
+    await user.selectOptions(typeSelect, 'חוג');
+    expect(
+      within(dialog).getByRole('button', { name: /שמור ובחר חוג זה/i })
+    ).toBeInTheDocument();
+
+    // Missing required fields must trigger validation error
+    await user.type(
+      within(dialog).getByPlaceholderText(/לדוגמה: חוג חיות מתנ״ס/i),
+      'חוג חיות'
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: /שמור ובחר חוג זה/i })
+    );
+    expect(
+      within(dialog).getByText(/כל השדות בהוספת מסגרת חדשה הם שדות חובה/i)
+    ).toBeInTheDocument();
+
+    await user.selectOptions(typeSelect, 'יום הולדת');
+    expect(
+      within(dialog).getByRole('button', { name: /שמור ובחר יום הולדת זה/i })
+    ).toBeInTheDocument();
+
+    await user.clear(within(dialog).getByPlaceholderText(/לדוגמה: יום הולדת נועה/i));
+    await user.type(
+      within(dialog).getByPlaceholderText(/לדוגמה: יום הולדת נועה/i),
+      'יום הולדת שירה'
+    );
+    await user.type(within(dialog).getByPlaceholderText('050-0000000'), '052-3334455');
+    await user.type(within(dialog).getByPlaceholderText('שם ההורה'), 'אמא מיכל');
+    const priceInputs = within(dialog).getAllByPlaceholderText('לדוגמה: 350');
+    await user.type(priceInputs[0], '1200');
+    await user.click(
+      within(dialog).getByRole('button', { name: /שמור ובחר יום הולדת זה/i })
+    );
+
+    expect(within(dialog).getByText(/יום הולדת שירה \(יום הולדת\)/i)).toBeInTheDocument();
   });
 
   it('passes DOM accessibility checks: every button and image has an accessible name/alt', () => {

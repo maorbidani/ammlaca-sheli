@@ -16,8 +16,10 @@ import {
   formatDurationHebrew,
   formatFullDateDDMMYYYY,
   formatIsoDate,
+  formatShekels,
   formatShortDateDDMM,
   getKindergartenAnimalHistory,
+  getSessionPrice,
   HEBREW_DAYS_FULL,
   parseIsoDate,
   sortSessionsByTime,
@@ -140,7 +142,7 @@ export function WeeklyScheduleView({
       {/* Accessible Legend by Type (Text + Color) */}
       <div className="flex flex-wrap items-center gap-3 text-xs text-[#3F4D44] bg-white border border-[#CBD5CE] rounded-xl px-4 py-2.5">
         <span className="font-semibold text-[#111C16]">מקרא מסגרות:</span>
-        {(['גן ילדים', 'מעון', 'משפחתון', 'יום הולדת', 'קייטנה'] as const).map(
+        {(['גן ילדים', 'מעון', 'משפחתון', 'חוג', 'יום הולדת', 'קייטנה'] as const).map(
           (type) => {
             const theme = getActivityTypeTheme(type);
             return (
@@ -195,11 +197,19 @@ export function WeeklyScheduleView({
                     {isToday ? ' (היום)' : ''}
                   </div>
                   <div
-                    className={`tabular-nums text-xs ${
+                    className={`text-xs truncate ${
                       isToday ? 'text-white/90' : 'text-[#3F4D44]'
                     }`}
                   >
-                    {day.shortDate} · {daySessions.length} גנים
+                    <span className="tabular-nums">{day.shortDate}</span>
+                    {' · '}
+                    <span>
+                      {daySessions.length > 0
+                        ? daySessions
+                            .map((s) => kindergartensMap[s.kindergartenId]?.name || 'גן')
+                            .join(', ')
+                        : 'יום פנוי'}
+                    </span>
                   </div>
                 </button>
 
@@ -289,8 +299,15 @@ export function WeeklyScheduleView({
                         </div>
 
                         <div>
-                          <div className={`text-[11px] font-semibold ${theme.text}`}>
-                            {kg?.type || 'פעילות'}
+                          <div className="flex items-center justify-between gap-1 text-[11px] font-semibold">
+                            <span className={theme.text}>
+                              {kg?.type || 'פעילות'}
+                            </span>
+                            {getSessionPrice(session, kg) > 0 && (
+                              <span className="tabular-nums font-bold text-[#0F764A]">
+                                {formatShekels(getSessionPrice(session, kg))}
+                              </span>
+                            )}
                           </div>
                           <h3 className="font-display text-sm font-bold text-[#111C16] leading-snug">
                             {kg?.name || 'מקום לא ידוע'}

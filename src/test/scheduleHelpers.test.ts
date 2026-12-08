@@ -3,10 +3,13 @@ import { DEFAULT_ANIMALS, DEFAULT_BUSINESS_PROFILE, DEFAULT_KINDERGARTENS } from
 import { ActivitySession, Animal, Kindergarten } from '../types';
 import {
   buildDailyReportText,
+  buildMonthlySummaryText,
   buildMonthGrid,
   buildMonthSyncCandidates,
   computeDurationMinutes,
+  computeMonthlySummaryStats,
   formatDurationHebrew,
+  formatShekels,
   getKindergartenAnimalHistory,
   getRemainingWeekdaysInMonth,
   shiftYearMonth,
@@ -235,5 +238,81 @@ describe('Schedule Helpers — Unit & Functional QA', () => {
     expect(text).toContain('מעון הדס');
     expect(text).toContain('שרקן');
     expect(text).toContain('סה״כ פעילויות: 2');
+  });
+
+  it('computes End-of-Month counts for activations, classes, birthdays and actual vs projected earnings', () => {
+    const monthSessions: ActivitySession[] = [
+      {
+        id: 'm1',
+        date: '2026-12-06',
+        startTime: '09:00',
+        endTime: '09:45',
+        kindergartenId: 'kg-smadar',
+        animalsBrought: ['ani-rabbit'],
+        status: 'בוצע',
+        price: 350,
+      },
+      {
+        id: 'm2',
+        date: '2026-12-08',
+        startTime: '16:30',
+        endTime: '17:15',
+        kindergartenId: 'kg-hug-matnas',
+        animalsBrought: ['ani-parrot'],
+        status: 'בוצע',
+        price: 450,
+      },
+      {
+        id: 'm3',
+        date: '2026-12-11',
+        startTime: '14:30',
+        endTime: '16:00',
+        kindergartenId: 'kg-bday-noa',
+        animalsBrought: ['ani-dragon'],
+        status: 'מתוכנן',
+        price: 1200,
+      },
+      {
+        id: 'm4-cancelled',
+        date: '2026-12-12',
+        startTime: '10:00',
+        endTime: '11:00',
+        kindergartenId: 'kg-hadas',
+        animalsBrought: [],
+        status: 'בוטל',
+        price: 400,
+      },
+    ];
+
+    const stats = computeMonthlySummaryStats(
+      monthSessions,
+      kindergartensMap,
+      '2026-12'
+    );
+
+    expect(stats.totalActive).toBe(3);
+    expect(stats.activationsCount).toBe(1);
+    expect(stats.classesCount).toBe(1);
+    expect(stats.birthdaysCount).toBe(1);
+    expect(stats.completedCount).toBe(2);
+    expect(stats.plannedCount).toBe(1);
+    expect(stats.earnedActual).toBe(800);
+    expect(stats.expectedPlanned).toBe(1200);
+    expect(stats.totalProjected).toBe(2000);
+    expect(stats.earnedByGroup).toEqual({
+      activations: 350,
+      classes: 450,
+      birthdays: 0,
+    });
+
+    const summaryText = buildMonthlySummaryText(
+      '2026-12',
+      stats,
+      DEFAULT_BUSINESS_PROFILE
+    );
+    expect(summaryText).toContain('חוגים: 1');
+    expect(summaryText).toContain('ימי הולדת: 1');
+    expect(summaryText).toContain(formatShekels(800));
+    expect(summaryText).toContain(formatShekels(2000));
   });
 });

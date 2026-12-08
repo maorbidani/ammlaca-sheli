@@ -13,6 +13,8 @@ import {
   computeDurationMinutes,
   formatDurationHebrew,
   formatHebrewDayAndDate,
+  formatShekels,
+  getSessionPrice,
   sortSessionsByTime,
 } from '../utils/scheduleHelpers';
 
@@ -44,6 +46,10 @@ export function DailyReportModal({
 
   const totalMinutes = daySessions.reduce(
     (sum, s) => sum + computeDurationMinutes(s.startTime, s.endTime),
+    0
+  );
+  const totalDayIncome = daySessions.reduce(
+    (sum, s) => sum + getSessionPrice(s, kindergartensMap[s.kindergartenId]),
     0
   );
 
@@ -153,6 +159,14 @@ export function DailyReportModal({
                   {uniqueAnimalNames.length > 0 ? uniqueAnimalNames.join(', ') : '—'}
                 </strong>
               </span>
+              {totalDayIncome > 0 && (
+                <span>
+                  הכנסה ליום:{' '}
+                  <strong className="tabular-nums text-[#0F764A]">
+                    {formatShekels(totalDayIncome)}
+                  </strong>
+                </span>
+              )}
             </div>
           </div>
 
@@ -197,6 +211,9 @@ export function DailyReportModal({
                             </div>
                             <div className="text-xs text-[#5A665E]">
                               {kg?.type || 'פעילות'}
+                              {getSessionPrice(session, kg) > 0
+                                ? ` · ${formatShekels(getSessionPrice(session, kg))}`
+                                : ''}
                               {session.notes ? ` · ${session.notes}` : ''}
                             </div>
                           </td>

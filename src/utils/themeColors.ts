@@ -30,6 +30,12 @@ export const ACTIVITY_TYPE_THEMES: Record<ActivityType, ActivityTypeTheme> = {
     text: 'text-[#92400E]',
     accentBar: 'bg-[#D97706]',
   },
+  'חוג': {
+    surface: 'bg-[#F5F3FF]',
+    border: 'border-[#C4B5FD]',
+    text: 'text-[#5B21B6]',
+    accentBar: 'bg-[#7C3AED]',
+  },
   'יום הולדת': {
     surface: 'bg-[#FFF1F2]',
     border: 'border-[#FDA4AF]',

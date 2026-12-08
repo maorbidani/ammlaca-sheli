@@ -15,6 +15,7 @@ import { FormEvent, useMemo, useState } from 'react';
 import { ActivitySession, ActivityType, Animal, Kindergarten } from '../types';
 import {
   formatFullDateDDMMYYYY,
+  formatShekels,
   getKindergartenAnimalHistory,
 } from '../utils/scheduleHelpers';
 import { getActivityTypeTheme } from '../utils/themeColors';
@@ -33,6 +34,7 @@ const TYPES: ('הכל' | ActivityType)[] = [
   'גן ילדים',
   'מעון',
   'משפחתון',
+  'חוג',
   'יום הולדת',
   'קייטנה',
 ];
@@ -41,6 +43,7 @@ const FORM_TYPES: ActivityType[] = [
   'גן ילדים',
   'מעון',
   'משפחתון',
+  'חוג',
   'יום הולדת',
   'קייטנה',
 ];
@@ -68,6 +71,8 @@ export function KindergartensView({
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
+  const [defaultPriceText, setDefaultPriceText] = useState('');
+  const [formError, setFormError] = useState('');
 
   const filteredKindergartens = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -100,6 +105,8 @@ export function KindergartensView({
     setPhone('');
     setAddress('');
     setNotes('');
+    setDefaultPriceText('');
+    setFormError('');
     setIsFormOpen(true);
   };
 
@@ -111,12 +118,29 @@ export function KindergartensView({
     setPhone(kg.phone);
     setAddress(kg.address || '');
     setNotes(kg.notes || '');
+    setDefaultPriceText(
+      typeof kg.defaultPrice === 'number' ? String(kg.defaultPrice) : ''
+    );
+    setFormError('');
     setIsFormOpen(true);
   };
 
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (
+      !name.trim() ||
+      !phone.trim() ||
+      !contactName.trim() ||
+      !address.trim() ||
+      !notes.trim() ||
+      defaultPriceText.trim() === '' ||
+      Number.isNaN(Number(defaultPriceText)) ||
+      Number(defaultPriceText) < 0
+    ) {
+      setFormError('יש למלא את כל השדות (שם, סוג, טלפון, איש קשר, כתובת, מחיר והערות).');
+      return;
+    }
+    const parsedPrice = Math.max(0, Number(defaultPriceText));
     if (editingKg) {
       onUpdateKindergarten({
         ...editingKg,
@@ -124,8 +148,9 @@ export function KindergartensView({
         type,
         contactName: contactName.trim(),
         phone: phone.trim(),
-        address: address.trim() || undefined,
-        notes: notes.trim() || undefined,
+        address: address.trim(),
+        notes: notes.trim(),
+        defaultPrice: parsedPrice,
       });
     } else {
       onAddKindergarten({
@@ -133,10 +158,12 @@ export function KindergartensView({
         type,
         contactName: contactName.trim(),
         phone: phone.trim(),
-        address: address.trim() || undefined,
-        notes: notes.trim() || undefined,
+        address: address.trim(),
+        notes: notes.trim(),
+        defaultPrice: parsedPrice,
       });
     }
+    setFormError('');
     setIsFormOpen(false);
   };
 
@@ -145,20 +172,22 @@ export function KindergartensView({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[#17211B]">
-            גנים, מעונות, משפחתונים ולקוחות
+            גנים, מעונות, משפחתונים, חוגים ולקוחות
           </h1>
           <p className="text-sm text-[#5A665E] mt-1">
-            שמירת פרטי התקשרות ומעקב מלא אחר כל החיות שהובאו לכל גן לפי תאריכים.
+            שמירת פרטי התקשרות ומעקב מלא אחר כל החיות שהובאו לכל מסגרת לפי תאריכים.
           </p>
         </div>
 
         <button
           type="button"
           onClick={openCreateForm}
-          className="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] bg-[#0F764A] hover:bg-[#0B5A38] text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+          className="inline-flex items-center gap-2.5 px-4 py-2.5 min-h-[48px] bg-[#0F764A] hover:bg-[#0B5A38] text-white text-sm font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
         >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>הוסף גן / לקוח</span>
+          <span className="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
+            <Plus className="w-4 h-4 stroke-[2.75]" aria-hidden="true" />
+          </span>
+          <span>הוסף גן / חוג / לקוח</span>
         </button>
       </div>
 
@@ -234,6 +263,14 @@ export function KindergartensView({
                         <>
                           <span aria-hidden="true">·</span>
                           <span>{kg.contactName}</span>
+                        </>
+                      )}
+                      {typeof kg.defaultPrice === 'number' && kg.defaultPrice > 0 && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-bold text-[#0F764A] tabular-nums">
+                            {formatShekels(kg.defaultPrice)}
+                          </span>
                         </>
                       )}
                     </div>
@@ -397,9 +434,19 @@ export function KindergartensView({
             </div>
 
             <form onSubmit={handleSave} className="p-5 space-y-4">
+              {formError && (
+                <div className="p-3 rounded-lg bg-[#FEE2E2] border border-[#DC2626]/30 text-xs font-semibold text-[#991B1B]">
+                  {formError}
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold text-[#17211B] mb-1">
-                  שם הגן / הלקוח *
+                  {type === 'חוג'
+                    ? 'שם החוג *'
+                    : type === 'יום הולדת'
+                    ? 'שם יום ההולדת / הילד/ה *'
+                    : 'שם הגן / הלקוח *'}
                 </label>
                 <input
                   type="text"
@@ -407,19 +454,20 @@ export function KindergartensView({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="לדוגמה: גן סמדר"
-                  className="w-full min-h-[44px] px-3 py-2 border border-[#E3E7DF] rounded-lg text-sm focus:outline-none focus:border-[#1D6B44]"
+                  className="w-full min-h-[44px] px-3 py-2 border border-[#CBD5CE] rounded-lg text-sm focus:outline-none focus:border-[#0F764A]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#17211B] mb-1">
-                    סוג
+                    סוג *
                   </label>
                   <select
+                    required
                     value={type}
                     onChange={(e) => setType(e.target.value as ActivityType)}
-                    className="w-full min-h-[44px] px-3 py-2 border border-[#E3E7DF] rounded-lg text-sm bg-white focus:outline-none focus:border-[#1D6B44]"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#CBD5CE] rounded-lg text-sm bg-white focus:outline-none focus:border-[#0F764A]"
                   >
                     {FORM_TYPES.map((t) => (
                       <option key={t} value={t}>
@@ -431,15 +479,16 @@ export function KindergartensView({
 
                 <div>
                   <label className="block text-xs font-semibold text-[#17211B] mb-1">
-                    טלפון
+                    טלפון *
                   </label>
                   <input
                     type="tel"
+                    required
                     dir="ltr"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="050-0000000"
-                    className="w-full min-h-[44px] px-3 py-2 border border-[#E3E7DF] rounded-lg text-sm text-right tabular-nums focus:outline-none focus:border-[#1D6B44]"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#CBD5CE] rounded-lg text-sm text-right tabular-nums focus:outline-none focus:border-[#0F764A]"
                   />
                 </div>
               </div>
@@ -447,54 +496,87 @@ export function KindergartensView({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#17211B] mb-1">
-                    שם איש קשר / גננת
+                    שם איש קשר / גננת *
                   </label>
                   <input
                     type="text"
+                    required
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 border border-[#E3E7DF] rounded-lg text-sm focus:outline-none focus:border-[#1D6B44]"
+                    placeholder="שם איש קשר"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#CBD5CE] rounded-lg text-sm focus:outline-none focus:border-[#0F764A]"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#17211B] mb-1">
-                    כתובת
+                    כתובת *
                   </label>
                   <input
                     type="text"
+                    required
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 border border-[#E3E7DF] rounded-lg text-sm focus:outline-none focus:border-[#1D6B44]"
+                    placeholder="רחוב ומספר"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#CBD5CE] rounded-lg text-sm focus:outline-none focus:border-[#0F764A]"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#17211B] mb-1">
-                  הערות קבועות
-                </label>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="גילאי ילדים, שער כניסה וכו׳"
-                  className="w-full min-h-[44px] px-3 py-2 border border-[#E3E7DF] rounded-lg text-sm focus:outline-none focus:border-[#1D6B44]"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#17211B] mb-1">
+                    מחיר קבוע לפעילות (₪) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    step={10}
+                    dir="ltr"
+                    value={defaultPriceText}
+                    onChange={(e) => setDefaultPriceText(e.target.value)}
+                    placeholder="לדוגמה: 350"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#CBD5CE] rounded-lg text-sm text-right tabular-nums focus:outline-none focus:border-[#0F764A]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#17211B] mb-1">
+                    הערות קבועות *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="גילאי ילדים, שער כניסה וכו׳"
+                    className="w-full min-h-[44px] px-3 py-2 border border-[#CBD5CE] rounded-lg text-sm focus:outline-none focus:border-[#0F764A]"
+                  />
+                </div>
               </div>
 
               <div className="pt-2 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="px-4 py-2 min-h-[44px] text-sm font-medium text-[#5A665E] border border-[#E3E7DF] rounded-lg cursor-pointer"
+                  className="px-4 py-2 min-h-[44px] text-sm font-medium text-[#5A665E] border border-[#CBD5CE] rounded-lg cursor-pointer"
                 >
                   ביטול
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 min-h-[44px] text-sm font-semibold text-white bg-[#1D6B44] hover:bg-[#165536] rounded-lg cursor-pointer"
+                  className="px-5 py-2 min-h-[44px] text-sm font-bold text-white bg-[#0F764A] hover:bg-[#0B5A38] rounded-lg cursor-pointer"
                 >
-                  שמור
+                  {type === 'חוג'
+                    ? 'שמור חוג'
+                    : type === 'יום הולדת'
+                    ? 'שמור יום הולדת'
+                    : type === 'מעון'
+                    ? 'שמור מעון'
+                    : type === 'משפחתון'
+                    ? 'שמור משפחתון'
+                    : type === 'קייטנה'
+                    ? 'שמור קייטנה'
+                    : 'שמור גן'}
                 </button>
               </div>
             </form>

@@ -216,6 +216,7 @@ export default function App() {
       kindergartenId: c.kindergartenId,
       animalsBrought: [],
       status: 'מתוכנן',
+      price: c.price,
       notes: c.notes,
       syncedFromMonth: sourceMonth,
     }));
@@ -254,6 +255,7 @@ export default function App() {
             sessions={sessions}
             kindergartensMap={kindergartensMap}
             animalsMap={animalsMap}
+            profile={profile}
             onChangeMonth={setCurrentYearMonth}
             onSelectDate={handleSelectDate}
             onAddActivity={handleOpenAddActivity}

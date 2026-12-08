@@ -27,6 +27,7 @@ export const DEFAULT_KINDERGARTENS: Kindergarten[] = [
     phone: '052-4189021',
     address: 'רח׳ התמר 14',
     notes: 'קבוצה של 24 ילדים בני 4–5',
+    defaultPrice: 350,
   },
   {
     id: 'kg-hadas',
@@ -36,6 +37,7 @@ export const DEFAULT_KINDERGARTENS: Kindergarten[] = [
     phone: '054-7723104',
     address: 'שד׳ הדקל 8',
     notes: 'שתי קבוצות ברצף בחצר הפנימית',
+    defaultPrice: 400,
   },
   {
     id: 'kg-shaked',
@@ -45,6 +47,7 @@ export const DEFAULT_KINDERGARTENS: Kindergarten[] = [
     phone: '050-8941120',
     address: 'רח׳ הרימון 3',
     notes: 'גילאי 1.5–3, עדיפות לחיות רכות ושקטות',
+    defaultPrice: 300,
   },
   {
     id: 'kg-alon',
@@ -54,6 +57,27 @@ export const DEFAULT_KINDERGARTENS: Kindergarten[] = [
     phone: '053-6210048',
     address: 'רח׳ הזית 22',
     notes: 'כניסה מהשער האחורי',
+    defaultPrice: 350,
+  },
+  {
+    id: 'kg-hug-matnas',
+    name: 'חוג טבע מתנ״ס שיקמה',
+    type: 'חוג',
+    contactName: 'דנה רכזת חוגים',
+    phone: '052-8834190',
+    address: 'מרכז קהילתי שיקמה',
+    notes: 'חוג חיות שבועי לגילאי 4–7',
+    defaultPrice: 450,
+  },
+  {
+    id: 'kg-bday-noa',
+    name: 'יום הולדת נועה',
+    type: 'יום הולדת',
+    contactName: 'רונית (אמא של נועה)',
+    phone: '050-7123456',
+    address: 'רח׳ הגפן 9',
+    notes: 'הפעלת יום הולדת בגינה עם פינת ליטוף',
+    defaultPrice: 1200,
   },
 ];
 
@@ -67,30 +91,33 @@ function toIsoDate(d: Date): string {
 
 /**
  * Generates realistic starter sessions anchored to the user's current month
- * so the calendar, animal repeat warning ("גן סמדר + ארנבת"), and today's daily report
- * work immediately out of the box on first visit.
+ * so the calendar, animal repeat warning ("גן סמדר + ארנבת"), monthly earnings summary,
+ * and today's daily report work immediately out of the box on first visit.
  */
 export function buildInitialSessions(baseDate = new Date()): ActivitySession[] {
   const year = baseDate.getFullYear();
   const month = baseDate.getMonth();
   const todayIso = toIsoDate(baseDate);
 
-  // Find all Sundays and Mondays in the current month
   const sundays: string[] = [];
   const mondays: string[] = [];
+  const tuesdays: string[] = [];
+  const fridays: string[] = [];
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   for (let day = 1; day <= daysInMonth; day++) {
     const dt = new Date(year, month, day);
     const dow = dt.getDay();
     if (dow === 0) sundays.push(toIsoDate(dt));
     if (dow === 1) mondays.push(toIsoDate(dt));
+    if (dow === 2) tuesdays.push(toIsoDate(dt));
+    if (dow === 5) fridays.push(toIsoDate(dt));
   }
 
-  // Also grab a date earlier than today (e.g., 7 days ago) so there is always a completed visit in history
   const sevenDaysAgo = new Date(baseDate);
   sevenDaysAgo.setDate(baseDate.getDate() - 7);
   const pastSundayIso = sundays.find((d) => d < todayIso) || toIsoDate(sevenDaysAgo);
-  const nextSundayIso = sundays.find((d) => d >= todayIso) || sundays[sundays.length - 1] || todayIso;
+  const nextSundayIso =
+    sundays.find((d) => d > todayIso) || sundays[sundays.length - 1] || todayIso;
 
   const sessions: ActivitySession[] = [
     {
@@ -101,6 +128,7 @@ export function buildInitialSessions(baseDate = new Date()): ActivitySession[] {
       kindergartenId: 'kg-smadar',
       animalsBrought: ['ani-rabbit'],
       status: 'בוצע',
+      price: 350,
       notes: 'הילדים התלהבו מאוד מהארנבת',
     },
     {
@@ -111,6 +139,7 @@ export function buildInitialSessions(baseDate = new Date()): ActivitySession[] {
       kindergartenId: 'kg-hadas',
       animalsBrought: ['ani-guinea'],
       status: 'בוצע',
+      price: 400,
       notes: 'פעילות רגועה לתינוקיה ובוגרים',
     },
     {
@@ -121,6 +150,7 @@ export function buildInitialSessions(baseDate = new Date()): ActivitySession[] {
       kindergartenId: 'kg-smadar',
       animalsBrought: [],
       status: 'מתוכנן',
+      price: 350,
       notes: 'שימי לב לא להביא שוב ארנבת',
     },
     {
@@ -131,6 +161,7 @@ export function buildInitialSessions(baseDate = new Date()): ActivitySession[] {
       kindergartenId: 'kg-shaked',
       animalsBrought: ['ani-duckling'],
       status: 'בוצע',
+      price: 300,
       notes: 'מפגש חוויתי עם הברווזון',
     },
   ];
@@ -144,6 +175,7 @@ export function buildInitialSessions(baseDate = new Date()): ActivitySession[] {
       kindergartenId: 'kg-smadar',
       animalsBrought: [],
       status: 'מתוכנן',
+      price: 350,
       notes: 'ביקור שבועי קבוע',
     });
     sessions.push({
@@ -154,6 +186,7 @@ export function buildInitialSessions(baseDate = new Date()): ActivitySession[] {
       kindergartenId: 'kg-hadas',
       animalsBrought: [],
       status: 'מתוכנן',
+      price: 400,
     });
   }
 
@@ -164,8 +197,9 @@ export function buildInitialSessions(baseDate = new Date()): ActivitySession[] {
       startTime: '09:30',
       endTime: '10:20',
       kindergartenId: 'kg-alon',
-      animalsBrought: mondays[0] < todayIso ? ['ani-tortoise'] : [],
+      animalsBrought: mondays[0] <= todayIso ? ['ani-tortoise'] : [],
       status: mondays[0] < todayIso ? 'בוצע' : 'מתוכנן',
+      price: 350,
     });
   }
 
@@ -178,6 +212,33 @@ export function buildInitialSessions(baseDate = new Date()): ActivitySession[] {
       kindergartenId: 'kg-alon',
       animalsBrought: [],
       status: 'מתוכנן',
+      price: 350,
+    });
+  }
+
+  if (tuesdays[0] && tuesdays[0] !== todayIso) {
+    sessions.push({
+      id: 'sess-tue-hug',
+      date: tuesdays[0],
+      startTime: '16:30',
+      endTime: '17:15',
+      kindergartenId: 'kg-hug-matnas',
+      animalsBrought: tuesdays[0] <= todayIso ? ['ani-parrot'] : [],
+      status: tuesdays[0] < todayIso ? 'בוצע' : 'מתוכנן',
+      price: 450,
+    });
+  }
+
+  if (fridays[1] && fridays[1] !== todayIso) {
+    sessions.push({
+      id: 'sess-fri-bday',
+      date: fridays[1],
+      startTime: '14:30',
+      endTime: '16:00',
+      kindergartenId: 'kg-bday-noa',
+      animalsBrought: fridays[1] <= todayIso ? ['ani-rabbit', 'ani-dragon'] : [],
+      status: fridays[1] < todayIso ? 'בוצע' : 'מתוכנן',
+      price: 1200,
     });
   }
 

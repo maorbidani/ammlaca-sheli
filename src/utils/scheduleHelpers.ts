@@ -5,6 +5,7 @@ import {
   BusinessProfile,
   Kindergarten,
   KindergartenAnimalHistory,
+  MonthlySummaryStats,
   MonthSyncCandidate,
 } from '../types';
 
@@ -342,12 +343,160 @@ export function buildMonthSyncCandidates(
         kindergartenType: kg.type,
         previousAnimalNames: history.lastVisit?.animalNames || [],
         lastVisitDate: history.lastVisit?.date || null,
+        price: getSessionPrice(src, kg) || undefined,
         notes: src.notes,
       });
     }
   }
 
   return candidates;
+}
+
+export function getSessionPrice(
+  session: Pick<ActivitySession, 'price'>,
+  kindergarten?: Pick<Kindergarten, 'defaultPrice'> | null
+): number {
+  if (typeof session.price === 'number' && Number.isFinite(session.price) && session.price >= 0) {
+    return session.price;
+  }
+  if (
+    kindergarten &&
+    typeof kindergarten.defaultPrice === 'number' &&
+    Number.isFinite(kindergarten.defaultPrice) &&
+    kindergarten.defaultPrice >= 0
+  ) {
+    return kindergarten.defaultPrice;
+  }
+  return 0;
+}
+
+export function formatShekels(amount: number): string {
+  return `${Math.round(amount).toLocaleString('he-IL')} ₪`;
+}
+
+export function computeMonthlySummaryStats(
+  sessions: ActivitySession[],
+  kindergartensMap: Record<string, Kindergarten>,
+  yearMonth: string
+): MonthlySummaryStats {
+  const monthSessions = sessions.filter(
+    (s) => getYearMonth(s.date) === yearMonth && s.status !== 'בוטל'
+  );
+
+  let completedCount = 0;
+  let plannedCount = 0;
+  let activationsCount = 0;
+  let classesCount = 0;
+  let birthdaysCount = 0;
+  let earnedActual = 0;
+  let expectedPlanned = 0;
+  const earnedByGroup = {
+    activations: 0,
+    classes: 0,
+    birthdays: 0,
+  };
+  const totalByGroup = {
+    activations: 0,
+    classes: 0,
+    birthdays: 0,
+  };
+  const categories = {
+    activations: {
+      count: 0,
+      completedCount: 0,
+      plannedCount: 0,
+      actualEarnings: 0,
+      plannedEarnings: 0,
+      totalEarnings: 0,
+    },
+    classes: {
+      count: 0,
+      completedCount: 0,
+      plannedCount: 0,
+      actualEarnings: 0,
+      plannedEarnings: 0,
+      totalEarnings: 0,
+    },
+    birthdays: {
+      count: 0,
+      completedCount: 0,
+      plannedCount: 0,
+      actualEarnings: 0,
+      plannedEarnings: 0,
+      totalEarnings: 0,
+    },
+  };
+
+  for (const s of monthSessions) {
+    const kg = kindergartensMap[s.kindergartenId];
+    const price = getSessionPrice(s, kg);
+    const kgType = kg?.type;
+    const groupKey =
+      kgType === 'יום הולדת'
+        ? 'birthdays'
+        : kgType === 'חוג'
+        ? 'classes'
+        : 'activations';
+
+    categories[groupKey].count += 1;
+    categories[groupKey].totalEarnings += price;
+    totalByGroup[groupKey] += price;
+
+    if (groupKey === 'birthdays') birthdaysCount += 1;
+    else if (groupKey === 'classes') classesCount += 1;
+    else activationsCount += 1;
+
+    if (s.status === 'בוצע') {
+      completedCount += 1;
+      earnedActual += price;
+      earnedByGroup[groupKey] += price;
+      categories[groupKey].completedCount += 1;
+      categories[groupKey].actualEarnings += price;
+    } else {
+      plannedCount += 1;
+      expectedPlanned += price;
+      categories[groupKey].plannedCount += 1;
+      categories[groupKey].plannedEarnings += price;
+    }
+  }
+
+  return {
+    totalActive: monthSessions.length,
+    completedCount,
+    plannedCount,
+    activationsCount,
+    classesCount,
+    birthdaysCount,
+    earnedActual,
+    expectedPlanned,
+    totalProjected: earnedActual + expectedPlanned,
+    earnedByGroup,
+    totalByGroup,
+    categories,
+  };
+}
+
+export function buildMonthlySummaryText(
+  yearMonth: string,
+  stats: MonthlySummaryStats,
+  profile: BusinessProfile
+): string {
+  const monthTitle = formatHebrewMonthTitle(yearMonth);
+  return [
+    `📊 *סיכום חודשי — ${profile.businessName}*`,
+    `🗓️ חודש: ${monthTitle}`,
+    ``,
+    `📌 *פירוט פעילויות ורווחים לפי קטגוריה:*`,
+    `• גנים והפעלות: ${stats.activationsCount} פעילויות · כלל רווחים: ${formatShekels(stats.totalByGroup.activations)} (בוצע: ${formatShekels(stats.categories.activations.actualEarnings)})`,
+    `• חוגים: ${stats.classesCount} פעילויות · כלל רווחים: ${formatShekels(stats.totalByGroup.classes)} (בוצע: ${formatShekels(stats.categories.classes.actualEarnings)})`,
+    `• ימי הולדת: ${stats.birthdaysCount} אירועים · כלל רווחים: ${formatShekels(stats.totalByGroup.birthdays)} (בוצע: ${formatShekels(stats.categories.birthdays.actualEarnings)})`,
+    `• סה״כ פעילויות בחודש: ${stats.totalActive} (בוצעו: ${stats.completedCount} · מתוכננות: ${stats.plannedCount})`,
+    ``,
+    `💰 *סיכום כספי כולל:*`,
+    `• הכנסה בפועל (בוצע): ${formatShekels(stats.earnedActual)}`,
+    `• צפי מתוכנן (מתוכנן): ${formatShekels(stats.expectedPlanned)}`,
+    `• סה״כ כלל רווחי החודש: ${formatShekels(stats.totalProjected)}`,
+  ].join('\n');
 }
 
 /**
@@ -367,6 +516,8 @@ export function buildDailyReportText(
     return `${header}\nלא נרשמו פעילויות ליום זה.`;
   }
 
+  let dayTotalIncome = 0;
+
   const lines = activeSessions.map((s, idx) => {
     const kg = kindergartensMap[s.kindergartenId];
     const kgName = kg ? `${kg.name} (${kg.type})` : 'מקום לא ידוע';
@@ -377,17 +528,22 @@ export function buildDailyReportText(
         ? s.animalsBrought.map((id) => animalsMap[id]?.name || 'חיה').join(', ')
         : 'טרם צוינה חיה';
     const statusLabel = s.status === 'בוצע' ? '✓ בוצע' : 'מתוכנן';
+    const price = getSessionPrice(s, kg);
+    dayTotalIncome += price;
+    const priceText = price > 0 ? ` · ${formatShekels(price)}` : '';
     const noteLine = s.notes ? `\n   הערה: ${s.notes}` : '';
 
-    return `${idx + 1}. ⏰ *${s.startTime}–${s.endTime}* | *${kgName}*\n   🐾 חיה: ${animals} (${statusLabel})\n   📞 ${phone}${contact}${noteLine}`;
+    return `${idx + 1}. ⏰ *${s.startTime}–${s.endTime}* | *${kgName}*${priceText}\n   🐾 חיה: ${animals} (${statusLabel})\n   📞 ${phone}${contact}${noteLine}`;
   });
 
   const totalMinutes = activeSessions.reduce(
     (sum, s) => sum + computeDurationMinutes(s.startTime, s.endTime),
     0
   );
+  const incomeSummary =
+    dayTotalIncome > 0 ? ` · הכנסה ליום: ${formatShekels(dayTotalIncome)}` : '';
 
-  const summary = `\n\n📊 סה״כ פעילויות: ${activeSessions.length} · זמן פעילות כולל: ${formatDurationHebrew(totalMinutes) || '—'}`;
+  const summary = `\n\n📊 סה״כ פעילויות: ${activeSessions.length} · זמן פעילות כולל: ${formatDurationHebrew(totalMinutes) || '—'}${incomeSummary}`;
   return `${header}\n${lines.join('\n\n')}${summary}`;
 }
 

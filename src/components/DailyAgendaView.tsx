@@ -16,8 +16,10 @@ import {
   formatDurationHebrew,
   formatHebrewDayAndDate,
   formatIsoDate,
+  formatShekels,
   formatShortDateDDMM,
   getKindergartenAnimalHistory,
+  getSessionPrice,
   HEBREW_DAYS_SHORT,
   parseIsoDate,
   sortSessionsByTime,
@@ -73,6 +75,10 @@ export function DailyAgendaView({
   const completedCount = activeSessions.filter((s) => s.status === 'בוצע').length;
   const totalMinutes = activeSessions.reduce(
     (sum, s) => sum + computeDurationMinutes(s.startTime, s.endTime),
+    0
+  );
+  const totalDayIncome = activeSessions.reduce(
+    (sum, s) => sum + getSessionPrice(s, kindergartensMap[s.kindergartenId]),
     0
   );
 
@@ -147,9 +153,22 @@ export function DailyAgendaView({
 
         <div className="grid grid-cols-7 gap-1.5 md:gap-2">
           {weekDates.map((d) => {
-            const count = sessions.filter(
-              (s) => s.date === d.iso && s.status !== 'בוטל'
-            ).length;
+            const dayList = sortSessionsByTime(
+              sessions.filter((s) => s.date === d.iso && s.status !== 'בוטל')
+            );
+            const firstKgName =
+              dayList.length > 0
+                ? kindergartensMap[dayList[0].kindergartenId]?.name || 'גן'
+                : '';
+            const dayNamesSummary =
+              dayList.length === 0
+                ? '—'
+                : dayList.length === 1
+                ? firstKgName
+                : `${firstKgName} +${dayList.length - 1}`;
+            const fullDayNamesTitle = dayList
+              .map((s) => kindergartensMap[s.kindergartenId]?.name || 'גן')
+              .join(', ');
             const isSelected = d.iso === selectedDate;
             const isToday = d.iso === todayIso;
 
@@ -157,8 +176,9 @@ export function DailyAgendaView({
               <button
                 key={d.iso}
                 type="button"
+                title={fullDayNamesTitle || undefined}
                 onClick={() => onSelectDate(d.iso)}
-                className={`min-h-[60px] py-2 px-1 rounded-xl border flex flex-col items-center justify-center transition-colors cursor-pointer ${
+                className={`min-h-[64px] py-2 px-1 rounded-xl border flex flex-col items-center justify-center transition-colors cursor-pointer overflow-hidden ${
                   isSelected
                     ? 'bg-[#0F764A] border-[#0F764A] text-white shadow-xs'
                     : isToday
@@ -177,11 +197,11 @@ export function DailyAgendaView({
                   {d.dayNum}
                 </span>
                 <span
-                  className={`tabular-nums text-[10px] font-semibold mt-0.5 ${
+                  className={`w-full whitespace-normal break-words leading-tight px-0.5 text-center text-[10px] font-semibold mt-0.5 ${
                     isSelected ? 'text-[#FDE047]' : 'text-[#0F764A]'
                   }`}
                 >
-                  {count > 0 ? `${count} גנים` : '—'}
+                  {dayNamesSummary}
                 </span>
               </button>
             );
@@ -190,8 +210,14 @@ export function DailyAgendaView({
 
         <div className="pt-2 border-t border-[#E2E8E3] flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#3F4D44]">
           <span>
-            סה״כ גנים היום:{' '}
-            <strong className="tabular-nums text-[#111C16]">{activeSessions.length}</strong>
+            המקומות היום:{' '}
+            <strong className="text-[#111C16]">
+              {activeSessions.length > 0
+                ? activeSessions
+                    .map((s) => kindergartensMap[s.kindergartenId]?.name || 'גן')
+                    .join(' · ')
+                : 'אין פעילויות'}
+            </strong>
           </span>
           <span>
             הושלמו:{' '}
@@ -205,6 +231,14 @@ export function DailyAgendaView({
               {formatDurationHebrew(totalMinutes) || '—'}
             </strong>
           </span>
+          {totalDayIncome > 0 && (
+            <span>
+              הכנסה ליום:{' '}
+              <strong className="tabular-nums text-[#0F764A]">
+                {formatShekels(totalDayIncome)}
+              </strong>
+            </span>
+          )}
         </div>
       </div>
 
@@ -266,6 +300,14 @@ export function DailyAgendaView({
                       <span className={`font-bold ${theme.text}`}>
                         {kg?.type || 'פעילות'}
                       </span>
+                      {getSessionPrice(session, kg) > 0 && (
+                        <>
+                          <span aria-hidden="true" className="text-[#CBD5CE]">·</span>
+                          <span className="font-bold text-[#0F764A] tabular-nums">
+                            {formatShekels(getSessionPrice(session, kg))}
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     <h2 className="font-display text-xl font-bold text-[#111C16]">

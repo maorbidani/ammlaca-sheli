@@ -35,9 +35,57 @@ const ACTIVITY_TYPES: ActivityType[] = [
   'גן ילדים',
   'מעון',
   'משפחתון',
+  'חוג',
   'יום הולדת',
   'קייטנה',
 ];
+
+const TYPE_FORM_COPY: Record<
+  ActivityType,
+  {
+    nameLabel: string;
+    namePlaceholder: string;
+    contactPlaceholder: string;
+    saveButton: string;
+  }
+> = {
+  'גן ילדים': {
+    nameLabel: 'שם הגן *',
+    namePlaceholder: 'לדוגמה: גן סמדר',
+    contactPlaceholder: 'שם הגננת',
+    saveButton: 'שמור ובחר גן זה',
+  },
+  מעון: {
+    nameLabel: 'שם המעון *',
+    namePlaceholder: 'לדוגמה: מעון הדס',
+    contactPlaceholder: 'שם מנהלת המעון',
+    saveButton: 'שמור ובחר מעון זה',
+  },
+  משפחתון: {
+    nameLabel: 'שם המשפחתון *',
+    namePlaceholder: 'לדוגמה: משפחתון שקד',
+    contactPlaceholder: 'שם המטפלת',
+    saveButton: 'שמור ובחר משפחתון זה',
+  },
+  חוג: {
+    nameLabel: 'שם החוג *',
+    namePlaceholder: 'לדוגמה: חוג חיות מתנ״ס',
+    contactPlaceholder: 'שם הרכזת / איש קשר',
+    saveButton: 'שמור ובחר חוג זה',
+  },
+  'יום הולדת': {
+    nameLabel: 'שם יום ההולדת / הילד/ה *',
+    namePlaceholder: 'לדוגמה: יום הולדת נועה',
+    contactPlaceholder: 'שם ההורה',
+    saveButton: 'שמור ובחר יום הולדת זה',
+  },
+  קייטנה: {
+    nameLabel: 'שם הקייטנה *',
+    namePlaceholder: 'לדוגמה: קייטנת הקיץ',
+    contactPlaceholder: 'שם איש הקשר',
+    saveButton: 'שמור ובחר קייטנה זו',
+  },
+};
 
 const STATUS_OPTIONS: ActivityStatus[] = ['מתוכנן', 'בוצע', 'בוטל'];
 
@@ -73,6 +121,17 @@ export function ActivityModal({
   const [status, setStatus] = useState<ActivityStatus>(
     editingSession?.status || 'מתוכנן'
   );
+  const [priceText, setPriceText] = useState<string>(() => {
+    if (typeof editingSession?.price === 'number') {
+      return String(editingSession.price);
+    }
+    const defaultKg = kindergartens.find(
+      (k) => k.id === (editingSession?.kindergartenId || kindergartens[0]?.id)
+    );
+    return typeof defaultKg?.defaultPrice === 'number'
+      ? String(defaultKg.defaultPrice)
+      : '';
+  });
   const [notes, setNotes] = useState(editingSession?.notes || '');
   const [repeatWeeklyInMonth, setRepeatWeeklyInMonth] = useState(false);
 
@@ -82,6 +141,7 @@ export function ActivityModal({
   const [newKgType, setNewKgType] = useState<ActivityType>('גן ילדים');
   const [newKgPhone, setNewKgPhone] = useState('');
   const [newKgContact, setNewKgContact] = useState('');
+  const [newKgPrice, setNewKgPrice] = useState('');
   const [formError, setFormError] = useState('');
 
   const animalsMap = useMemo(() => {
@@ -123,21 +183,32 @@ export function ActivityModal({
   };
 
   const handleQuickCreateKg = () => {
-    if (!newKgName.trim()) {
-      setFormError('יש להזין שם לגן או ללקוח.');
+    if (
+      !newKgName.trim() ||
+      !newKgPhone.trim() ||
+      !newKgContact.trim() ||
+      newKgPrice.trim() === '' ||
+      Number.isNaN(Number(newKgPrice)) ||
+      Number(newKgPrice) < 0
+    ) {
+      setFormError('כל השדות בהוספת מסגרת חדשה הם שדות חובה (שם, סוג, טלפון, איש קשר ומחיר).');
       return;
     }
+    const parsedDefaultPrice = Math.max(0, Number(newKgPrice));
     const created = onCreateQuickKindergarten({
       name: newKgName.trim(),
       type: newKgType,
       phone: newKgPhone.trim(),
       contactName: newKgContact.trim(),
+      defaultPrice: parsedDefaultPrice,
     });
     setKindergartenId(created.id);
+    setPriceText(String(parsedDefaultPrice));
     setShowNewKgForm(false);
     setNewKgName('');
     setNewKgPhone('');
     setNewKgContact('');
+    setNewKgPrice('');
     setFormError('');
   };
 
@@ -156,6 +227,11 @@ export function ActivityModal({
       return;
     }
 
+    const parsedPrice =
+      priceText.trim() !== '' && !Number.isNaN(Number(priceText))
+        ? Math.max(0, Number(priceText))
+        : undefined;
+
     const datesToCreate =
       !editingSession && repeatWeeklyInMonth && remainingDates.length > 1
         ? remainingDates
@@ -169,6 +245,7 @@ export function ActivityModal({
         kindergartenId,
         animalsBrought,
         status,
+        price: parsedPrice,
         notes: notes.trim() || undefined,
       },
       datesToCreate,
@@ -214,21 +291,30 @@ export function ActivityModal({
           )}
 
           {/* Kindergarten Selector or Quick Create */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="kg-select"
-                className="text-sm font-semibold text-[#17211B]"
+                className="text-sm font-bold text-[#17211B]"
               >
-                גן / מעון / משפחתון / אירוע
+                גן / מעון / משפחתון / חוג / יום הולדת
               </label>
               <button
                 type="button"
-                onClick={() => setShowNewKgForm((v) => !v)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D6B44] hover:underline cursor-pointer py-1"
+                onClick={() => {
+                  setShowNewKgForm((v) => !v);
+                  setFormError('');
+                }}
+                className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[44px] rounded-xl border-2 border-[#0F764A] bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#064E3B] text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{showNewKgForm ? 'בחירה מרשימה קיימת' : 'הוסף גן/לקוח חדש'}</span>
+                <span className="w-6 h-6 rounded-lg bg-[#0F764A] text-white flex items-center justify-center shrink-0">
+                  <Plus className="w-4 h-4 stroke-[2.75]" aria-hidden="true" />
+                </span>
+                <span>
+                  {showNewKgForm
+                    ? 'חזרה לבחירה מרשימה קיימת'
+                    : 'הוסף גן / חוג / יום הולדת חדש'}
+                </span>
               </button>
             </div>
 
@@ -236,7 +322,14 @@ export function ActivityModal({
               <select
                 id="kg-select"
                 value={kindergartenId}
-                onChange={(e) => setKindergartenId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setKindergartenId(nextId);
+                  const chosen = kindergartens.find((k) => k.id === nextId);
+                  if (!editingSession && chosen?.defaultPrice !== undefined) {
+                    setPriceText(String(chosen.defaultPrice));
+                  }
+                }}
                 className="w-full min-h-[44px] px-3 py-2 bg-white border border-[#E3E7DF] rounded-lg text-sm text-[#17211B] focus:outline-none focus:border-[#1D6B44]"
               >
                 {kindergartens.map((kg) => (
@@ -246,28 +339,31 @@ export function ActivityModal({
                 ))}
               </select>
             ) : (
-              <div className="p-3.5 rounded-xl bg-[#F7F8F5] border border-[#E3E7DF] space-y-3">
+              <div className="p-3.5 rounded-xl bg-[#F7F8F5] border-2 border-[#0F764A]/25 space-y-3">
+                <p className="text-[11px] font-semibold text-[#065F46]">
+                  כל השדות המסומנים בכוכבית (*) הם שדות חובה.
+                </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#5A665E] mb-1">
-                      שם הגן / הלקוח
+                    <label className="block text-xs font-semibold text-[#17211B] mb-1">
+                      {TYPE_FORM_COPY[newKgType].nameLabel}
                     </label>
                     <input
                       type="text"
                       value={newKgName}
                       onChange={(e) => setNewKgName(e.target.value)}
-                      placeholder="לדוגמה: גן סמדר"
-                      className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#E3E7DF] rounded-lg text-sm"
+                      placeholder={TYPE_FORM_COPY[newKgType].namePlaceholder}
+                      className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#CBD5CE] rounded-lg text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#5A665E] mb-1">
-                      סוג מסגרת
+                    <label className="block text-xs font-semibold text-[#17211B] mb-1">
+                      סוג מסגרת *
                     </label>
                     <select
                       value={newKgType}
                       onChange={(e) => setNewKgType(e.target.value as ActivityType)}
-                      className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#E3E7DF] rounded-lg text-sm"
+                      className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#CBD5CE] rounded-lg text-sm"
                     >
                       {ACTIVITY_TYPES.map((t) => (
                         <option key={t} value={t}>
@@ -277,8 +373,8 @@ export function ActivityModal({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#5A665E] mb-1">
-                      מספר טלפון
+                    <label className="block text-xs font-semibold text-[#17211B] mb-1">
+                      מספר טלפון *
                     </label>
                     <input
                       type="tel"
@@ -286,28 +382,44 @@ export function ActivityModal({
                       value={newKgPhone}
                       onChange={(e) => setNewKgPhone(e.target.value)}
                       placeholder="050-0000000"
-                      className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#E3E7DF] rounded-lg text-sm text-right tabular-nums"
+                      className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#CBD5CE] rounded-lg text-sm text-right tabular-nums"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#5A665E] mb-1">
-                      איש קשר / גננת
+                    <label className="block text-xs font-semibold text-[#17211B] mb-1">
+                      איש קשר / גננת *
                     </label>
                     <input
                       type="text"
                       value={newKgContact}
                       onChange={(e) => setNewKgContact(e.target.value)}
-                      placeholder="שם הגננת"
-                      className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#E3E7DF] rounded-lg text-sm"
+                      placeholder={TYPE_FORM_COPY[newKgType].contactPlaceholder}
+                      className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#CBD5CE] rounded-lg text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-[#17211B] mb-1">
+                      מחיר קבוע לפעילות (₪) *
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={10}
+                      dir="ltr"
+                      value={newKgPrice}
+                      onChange={(e) => setNewKgPrice(e.target.value)}
+                      placeholder="לדוגמה: 350"
+                      className="w-full min-h-[40px] px-3 py-1.5 bg-white border border-[#CBD5CE] rounded-lg text-sm text-right tabular-nums"
                     />
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={handleQuickCreateKg}
-                  className="px-3.5 py-2 min-h-[40px] bg-[#1D6B44] text-white text-xs font-semibold rounded-lg hover:bg-[#165536] cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] bg-[#0F764A] hover:bg-[#0B5A38] text-white text-sm font-bold rounded-xl shadow-xs cursor-pointer"
                 >
-                  שמור ובחר גן זה
+                  <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                  <span>{TYPE_FORM_COPY[newKgType].saveButton}</span>
                 </button>
               </div>
             )}
@@ -501,8 +613,8 @@ export function ActivityModal({
             </div>
           </div>
 
-          {/* Status & Notes */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Status, Price & Notes */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#17211B] mb-1">
                 סטטוס פעילות
@@ -527,6 +639,26 @@ export function ActivityModal({
 
             <div>
               <label
+                htmlFor="session-price"
+                className="block text-xs font-semibold text-[#17211B] mb-1"
+              >
+                מחיר לפעילות (₪)
+              </label>
+              <input
+                id="session-price"
+                type="number"
+                min={0}
+                step={10}
+                dir="ltr"
+                value={priceText}
+                onChange={(e) => setPriceText(e.target.value)}
+                placeholder="350"
+                className="w-full min-h-[44px] px-3 py-2 bg-white border border-[#E3E7DF] rounded-lg text-sm text-right tabular-nums focus:outline-none focus:border-[#1D6B44]"
+              />
+            </div>
+
+            <div>
+              <label
                 htmlFor="session-notes"
                 className="block text-xs font-semibold text-[#17211B] mb-1"
               >
@@ -537,7 +669,7 @@ export function ActivityModal({
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="לדוגמה: שתי קבוצות, יום הולדת בחצר..."
+                placeholder="שתי קבוצות, בחצר..."
                 className="w-full min-h-[44px] px-3 py-2 bg-white border border-[#E3E7DF] rounded-lg text-sm focus:outline-none focus:border-[#1D6B44]"
               />
             </div>

@@ -39,6 +39,7 @@ const colorPairs = [
   { name: 'Kindergarten (גן ילדים) surface', fg: '#065F46', bg: '#ECFDF5', min: 4.5 },
   { name: 'Daycare (מעון) surface', fg: '#1E40AF', bg: '#EFF6FF', min: 4.5 },
   { name: 'Family Daycare (משפחתון) surface', fg: '#92400E', bg: '#FFFBEB', min: 4.5 },
+  { name: 'Class (חוג) surface', fg: '#5B21B6', bg: '#F5F3FF', min: 4.5 },
   { name: 'Birthday (יום הולדת) surface', fg: '#9F1239', bg: '#FFF1F2', min: 4.5 },
   { name: 'Camp (קייטנה) surface', fg: '#115E59', bg: '#F0FDFA', min: 4.5 },
   { name: 'Repeat Animal Warning', fg: '#78350F', bg: '#FEF3C7', min: 4.5 },

@@ -2,6 +2,7 @@ export type ActivityType =
   | 'גן ילדים'
   | 'מעון'
   | 'משפחתון'
+  | 'חוג'
   | 'יום הולדת'
   | 'קייטנה';
 
@@ -15,6 +16,7 @@ export interface Kindergarten {
   phone: string;
   address?: string;
   notes?: string;
+  defaultPrice?: number;
 }
 
 export interface Animal {
@@ -33,6 +35,7 @@ export interface ActivitySession {
   kindergartenId: string;
   animalsBrought: string[]; // array of Animal IDs
   status: ActivityStatus;
+  price?: number; // Price in ILS (₪)
   notes?: string;
   syncedFromMonth?: string; // YYYY-MM
 }
@@ -63,7 +66,44 @@ export interface MonthSyncCandidate {
   kindergartenType: ActivityType;
   previousAnimalNames: string[];
   lastVisitDate: string | null;
+  price?: number;
   notes?: string;
+}
+
+export interface MonthlyCategoryBreakdown {
+  count: number;
+  completedCount: number;
+  plannedCount: number;
+  actualEarnings: number;
+  plannedEarnings: number;
+  totalEarnings: number;
+}
+
+export interface MonthlySummaryStats {
+  totalActive: number;
+  completedCount: number;
+  plannedCount: number;
+  activationsCount: number; // גנים, מעונות, משפחתונים, קייטנות
+  classesCount: number; // חוגים
+  birthdaysCount: number; // ימי הולדת
+  earnedActual: number; // הכנסה מפעילויות שבוצעו (בוצע)
+  expectedPlanned: number; // צפי מפעילויות מתוכננות (מתוכנן)
+  totalProjected: number; // סה"כ הכנסה חודשית צפויה
+  earnedByGroup: {
+    activations: number;
+    classes: number;
+    birthdays: number;
+  };
+  totalByGroup: {
+    activations: number;
+    classes: number;
+    birthdays: number;
+  };
+  categories: {
+    activations: MonthlyCategoryBreakdown;
+    classes: MonthlyCategoryBreakdown;
+    birthdays: MonthlyCategoryBreakdown;
+  };
 }
 
 export interface BusinessProfile {

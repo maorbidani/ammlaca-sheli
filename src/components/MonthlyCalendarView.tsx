@@ -1,6 +1,9 @@
 import {
   AlertTriangle,
+  Banknote,
+  Cake,
   CalendarPlus,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -8,21 +11,29 @@ import {
   Copy,
   Edit3,
   FileText,
+  GraduationCap,
+  MessageCircle,
   PawPrint,
   Phone,
   Plus,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react';
-import { ActivitySession, Animal, Kindergarten } from '../types';
+import { useMemo, useState } from 'react';
+import { ActivitySession, Animal, BusinessProfile, Kindergarten } from '../types';
 import {
+  buildMonthlySummaryText,
   buildMonthGrid,
   computeDurationMinutes,
+  computeMonthlySummaryStats,
   formatDurationHebrew,
   formatHebrewDayAndDate,
   formatHebrewMonthTitle,
+  formatShekels,
   formatShortDateDDMM,
   getDaysInMonth,
   getKindergartenAnimalHistory,
+  getSessionPrice,
   getYearMonth,
   HEBREW_DAYS_SHORT,
   shiftYearMonth,
@@ -37,6 +48,7 @@ interface MonthlyCalendarViewProps {
   sessions: ActivitySession[];
   kindergartensMap: Record<string, Kindergarten>;
   animalsMap: Record<string, Animal>;
+  profile: BusinessProfile;
   onChangeMonth: (yearMonth: string) => void;
   onSelectDate: (dateIso: string) => void;
   onAddActivity: (dateIso: string) => void;
@@ -54,6 +66,7 @@ export function MonthlyCalendarView({
   sessions,
   kindergartensMap,
   animalsMap,
+  profile,
   onChangeMonth,
   onSelectDate,
   onAddActivity,
@@ -63,6 +76,7 @@ export function MonthlyCalendarView({
   onOpenDailyReport,
   onOpenWeeklyView,
 }: MonthlyCalendarViewProps) {
+  const [summaryCopied, setSummaryCopied] = useState(false);
   const cells = buildMonthGrid(currentYearMonth);
   const prevYearMonth = shiftYearMonth(currentYearMonth, -1);
   const nextYearMonth = shiftYearMonth(currentYearMonth, 1);
@@ -99,6 +113,26 @@ export function MonthlyCalendarView({
   const totalSelectedMinutes = selectedDaySessions
     .filter((s) => s.status !== 'בוטל')
     .reduce((sum, s) => sum + computeDurationMinutes(s.startTime, s.endTime), 0);
+
+  const monthlyStats = useMemo(
+    () => computeMonthlySummaryStats(sessions, kindergartensMap, currentYearMonth),
+    [sessions, kindergartensMap, currentYearMonth]
+  );
+
+  const monthlySummaryText = useMemo(
+    () => buildMonthlySummaryText(currentYearMonth, monthlyStats, profile),
+    [currentYearMonth, monthlyStats, profile]
+  );
+
+  const handleCopyMonthlySummary = async () => {
+    try {
+      await navigator.clipboard.writeText(monthlySummaryText);
+      setSummaryCopied(true);
+      setTimeout(() => setSummaryCopied(false), 2500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -240,7 +274,7 @@ export function MonthlyCalendarView({
                   key={cell.date}
                   type="button"
                   onClick={() => onSelectDate(cell.date)}
-                  className={`min-h-[78px] md:min-h-[108px] p-1.5 md:p-2 border-b border-[#E2E8E3] text-right flex flex-col justify-start transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#0F764A] ${
+                  className={`min-h-[86px] md:min-h-[112px] p-1 md:p-2 border-b border-[#E2E8E3] text-right flex flex-col justify-start transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#0F764A] ${
                     !cell.isCurrentMonth
                       ? 'bg-[#F9FAF8] text-[#8C9890]'
                       : isSelected
@@ -267,8 +301,8 @@ export function MonthlyCalendarView({
                     )}
                   </div>
 
-                  {/* Desktop compact semantic color chips */}
-                  <div className="w-full space-y-1 hidden sm:block overflow-hidden">
+                  {/* Desktop semantic color chips with multi-line wrapping */}
+                  <div className="w-full space-y-1 hidden sm:block">
                     {daySessions.slice(0, 3).map((s) => {
                       const kg = kindergartensMap[s.kindergartenId];
                       const theme = getActivityTypeTheme(kg?.type);
@@ -276,7 +310,7 @@ export function MonthlyCalendarView({
                       return (
                         <div
                           key={s.id}
-                          className={`text-[11px] leading-tight px-1.5 py-1 rounded border truncate ${theme.surface} ${theme.border} text-[#111C16]`}
+                          className={`text-[11px] leading-[1.25] px-1.5 py-1 rounded border whitespace-normal break-words ${theme.surface} ${theme.border} text-[#111C16]`}
                         >
                           <span className="tabular-nums font-bold">{s.startTime}</span>{' '}
                           <span className="font-medium">{kg?.name || 'גן'}</span>
@@ -296,12 +330,26 @@ export function MonthlyCalendarView({
                     )}
                   </div>
 
-                  {/* Mobile count */}
+                  {/* Mobile place-name chips with multi-line wrapping so names are never cut off */}
                   {daySessions.length > 0 && (
-                    <div className="sm:hidden mt-auto w-full flex items-center justify-center pt-1">
-                      <span className="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0F764A] text-white">
-                        {daySessions.length} גנים
-                      </span>
+                    <div className="sm:hidden w-full space-y-1 mt-0.5">
+                      {daySessions.slice(0, 2).map((s) => {
+                        const kg = kindergartensMap[s.kindergartenId];
+                        const theme = getActivityTypeTheme(kg?.type);
+                        return (
+                          <div
+                            key={s.id}
+                            className={`text-[10px] leading-[1.2] font-bold px-1 py-0.5 rounded border whitespace-normal break-words text-right ${theme.surface} ${theme.border} text-[#111C16]`}
+                          >
+                            {kg?.name || 'גן'}
+                          </div>
+                        );
+                      })}
+                      {daySessions.length > 2 && (
+                        <div className="text-[9px] font-bold text-[#0F764A] text-center leading-tight">
+                          +{daySessions.length - 2} נוספים
+                        </div>
+                      )}
                     </div>
                   )}
                 </button>
@@ -400,6 +448,14 @@ export function MonthlyCalendarView({
                           <span className={`font-semibold ${theme.text}`}>
                             {kg?.type || 'פעילות'}
                           </span>
+                          {getSessionPrice(session, kg) > 0 && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-bold text-[#0F764A]">
+                                {formatShekels(getSessionPrice(session, kg))}
+                              </span>
+                            </>
+                          )}
                         </div>
 
                         <h3 className="font-display text-base font-bold text-[#111C16] truncate">
@@ -511,6 +567,155 @@ export function MonthlyCalendarView({
           )}
         </aside>
       </div>
+
+      {/* End-of-Month Summary: Activity Counts + Financial Earnings */}
+      <section
+        aria-label="סיכום סוף חודש וכספים"
+        className="bg-white border-2 border-[#0F764A]/25 rounded-2xl overflow-hidden shadow-xs"
+      >
+        <div className="px-4 md:px-6 py-4 bg-gradient-to-l from-[#ECFDF5] via-[#F4F7F2] to-[#FFFBEB] border-b border-[#CBD5CE] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg md:text-xl font-bold text-[#064E3B]">
+              סיכום סוף חודש — {formatHebrewMonthTitle(currentYearMonth)}
+            </h2>
+            <p className="text-xs md:text-sm text-[#3F4D44]">
+              פירוט כמות ימי הולדת, הפעלות וחוגים בחודש וסיכום כספי של ההכנסות
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyMonthlySummary}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] bg-[#0F764A] hover:bg-[#0B5A38] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+            >
+              {summaryCopied ? (
+                <>
+                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>הסיכום הועתק!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>העתק סיכום חודשי</span>
+                </>
+              )}
+            </button>
+
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(monthlySummaryText)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] bg-white border border-[#CBD5CE] hover:border-[#0F764A] text-[#111C16] text-xs font-semibold rounded-xl transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-[#0F764A]" aria-hidden="true" />
+              <span>שתף סיכום בוואטסאפ</span>
+            </a>
+          </div>
+        </div>
+
+        <div className="p-4 md:p-6 space-y-5">
+          {/* Activity Breakdown Cards with Full Per-Category Earnings */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="p-4 rounded-xl bg-[#ECFDF5] border border-[#6EE7B7] space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-[#065F46]">
+                <span>גנים והפעלות</span>
+                <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="font-display text-2xl font-bold text-[#111C16] tabular-nums">
+                  {monthlyStats.categories.activations.count}
+                </div>
+                <div className="text-sm font-bold text-[#065F46] tabular-nums">
+                  כלל רווחים: {formatShekels(monthlyStats.categories.activations.totalEarnings)}
+                </div>
+              </div>
+              <div className="pt-1.5 border-t border-[#6EE7B7]/60 flex items-center justify-between text-[11px] text-[#065F46] tabular-nums">
+                <span>בוצע: {formatShekels(monthlyStats.categories.activations.actualEarnings)}</span>
+                <span>מתוכנן: {formatShekels(monthlyStats.categories.activations.plannedEarnings)}</span>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#F5F3FF] border border-[#C4B5FD] space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-[#5B21B6]">
+                <span>חוגים</span>
+                <GraduationCap className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="font-display text-2xl font-bold text-[#111C16] tabular-nums">
+                  {monthlyStats.categories.classes.count}
+                </div>
+                <div className="text-sm font-bold text-[#5B21B6] tabular-nums">
+                  כלל רווחים: {formatShekels(monthlyStats.categories.classes.totalEarnings)}
+                </div>
+              </div>
+              <div className="pt-1.5 border-t border-[#C4B5FD]/60 flex items-center justify-between text-[11px] text-[#5B21B6] tabular-nums">
+                <span>בוצע: {formatShekels(monthlyStats.categories.classes.actualEarnings)}</span>
+                <span>מתוכנן: {formatShekels(monthlyStats.categories.classes.plannedEarnings)}</span>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#FFF1F2] border border-[#FDA4AF] space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-[#9F1239]">
+                <span>ימי הולדת</span>
+                <Cake className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="font-display text-2xl font-bold text-[#111C16] tabular-nums">
+                  {monthlyStats.categories.birthdays.count}
+                </div>
+                <div className="text-sm font-bold text-[#9F1239] tabular-nums">
+                  כלל רווחים: {formatShekels(monthlyStats.categories.birthdays.totalEarnings)}
+                </div>
+              </div>
+              <div className="pt-1.5 border-t border-[#FDA4AF]/60 flex items-center justify-between text-[11px] text-[#9F1239] tabular-nums">
+                <span>בוצע: {formatShekels(monthlyStats.categories.birthdays.actualEarnings)}</span>
+                <span>מתוכנן: {formatShekels(monthlyStats.categories.birthdays.plannedEarnings)}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Financial Earnings Summary Strip */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-1">
+            <div className="p-4 rounded-xl bg-[#0F764A] text-white space-y-1 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-semibold text-[#A7F3D0]">
+                <span>הרווחתי החודש בפועל (בוצע)</span>
+                <Banknote className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </div>
+              <div className="font-display text-2xl md:text-3xl font-bold tabular-nums">
+                {formatShekels(monthlyStats.earnedActual)}
+              </div>
+              <div className="text-xs text-white/90 tabular-nums">
+                מתוך {monthlyStats.completedCount} פעילויות שסומנו כבוצעו
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#FFFBEB] border border-[#FCD34D] text-[#78350F] space-y-1">
+              <div className="text-xs font-bold text-[#92400E]">
+                צפי מפעילויות שטרם בוצעו (מתוכנן)
+              </div>
+              <div className="font-display text-2xl font-bold tabular-nums text-[#111C16]">
+                {formatShekels(monthlyStats.expectedPlanned)}
+              </div>
+              <div className="text-xs text-[#92400E] tabular-nums">
+                {monthlyStats.plannedCount} פעילויות מתוכננות בהמשך החודש
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#F4F7F2] border border-[#CBD5CE] text-[#111C16] space-y-1">
+              <div className="text-xs font-bold text-[#3F4D44]">
+                סה״כ צפי כספי לכל החודש
+              </div>
+              <div className="font-display text-2xl font-bold tabular-nums text-[#0F764A]">
+                {formatShekels(monthlyStats.totalProjected)}
+              </div>
+              <div className="text-xs text-[#3F4D44] tabular-nums">
+                סה״כ {monthlyStats.totalActive} פעילויות בחודש זה
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
