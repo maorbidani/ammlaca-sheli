@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { createClient } from '@supabase/supabase-js';
 import {
   buildInitialSessions,
   DEFAULT_ANIMALS,
@@ -8,13 +7,11 @@ import {
 } from '../data/initialData';
 import { ActivitySession, Animal, BusinessProfile, Kindergarten } from '../types';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
 const supabaseKey =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-  import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-const supabase =
-  supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  '';
 
 const ROW_ID = 'main_kingdom';
 
@@ -61,9 +58,9 @@ export function useAppStorage() {
 
   const isLoadedFromCloud = useRef(false);
 
-  // טעינת נתונים מהענן (Supabase) בעת פתיחת האפליקציה
+  // טעינת נתונים ישירה מ-Supabase בעת פתיחת האפליקציה
   useEffect(() => {
-    if (!supabase) {
+    if (!supabaseUrl || !supabaseKey) {
       isLoadedFromCloud.current = true;
       return;
     }
@@ -72,20 +69,28 @@ export function useAppStorage() {
 
     async function loadCloudData() {
       try {
-        const { data, error } = await supabase!
-          .from('app_state')
-          .select('*')
-          .eq('id', ROW_ID)
-          .maybeSingle();
+        const res = await fetch(
+          `${supabaseUrl}/rest/v1/app_state?id=eq.${ROW_ID}&select=*`,
+          {
+            headers: {
+              apikey: supabaseKey,
+              Authorization: `Bearer ${supabaseKey}`,
+            },
+          }
+        );
 
         if (cancelled) return;
 
-        if (!error && data) {
-          if (Array.isArray(data.kindergartens)) setKindergartens(data.kindergartens);
-          if (Array.isArray(data.animals)) setAnimals(data.animals);
-          if (Array.isArray(data.sessions)) setSessions(data.sessions);
-          if (data.profile && typeof data.profile.businessName === 'string') {
-            setProfile(data.profile);
+        if (res.ok) {
+          const rows = await res.json();
+          const data = Array.isArray(rows) ? rows[0] : null;
+          if (data) {
+            if (Array.isArray(data.kindergartens)) setKindergartens(data.kindergartens);
+            if (Array.isArray(data.animals)) setAnimals(data.animals);
+            if (Array.isArray(data.sessions)) setSessions(data.sessions);
+            if (data.profile && typeof data.profile.businessName === 'string') {
+              setProfile(data.profile);
+            }
           }
         }
       } catch {
@@ -103,7 +108,7 @@ export function useAppStorage() {
     };
   }, []);
 
-  // שמירה אוטומטית גם לזיכרון המקומי וגם לענן (Supabase)
+  // שמירה אוטומטית לזיכרון המקומי ולענן (Supabase)
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.initialized, '1');
@@ -115,21 +120,27 @@ export function useAppStorage() {
       // Ignore storage quota errors
     }
 
-    if (!supabase || !isLoadedFromCloud.current) return;
+    if (!supabaseUrl || !supabaseKey || !isLoadedFromCloud.current) return;
 
     const timeout = setTimeout(() => {
-      supabase!
-        .from('app_state')
-        .upsert({
+      fetch(`${supabaseUrl}/rest/v1/app_state`, {
+        method: 'POST',
+        headers: {
+          apikey: supabaseKey,
+          Authorization: `Bearer ${supabaseKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates',
+        },
+        body: JSON.stringify({
           id: ROW_ID,
           kindergartens,
           animals,
           sessions,
           profile,
           updated_at: new Date().toISOString(),
-        })
-        .then(() => {});
-    }, 400);
+        }),
+      }).catch(() => {});
+    }, 300);
 
     return () => clearTimeout(timeout);
   }, [kindergartens, animals, sessions, profile]);
