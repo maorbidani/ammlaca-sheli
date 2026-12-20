@@ -45,7 +45,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallBannerProps) {
               src="/pwa-192x192.png"
               alt="אייקון האפליקציה הממלכה שלי"
               referrerPolicy="no-referrer"
-              className="w-11 h-11 rounded-xl border border-[#0F764A]/20 shadow-xs object-cover"
+              className="w-11 h-11 rounded-xl border border-[#0F764A]/20 bg-white shadow-xs object-contain"
             />
             <div>
               <h3
@@ -193,7 +193,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallBannerProps) {
             src="/pwa-192x192.png"
             alt="לוגו האפליקציה הממלכה שלי"
             referrerPolicy="no-referrer"
-            className="w-12 h-12 md:w-14 md:h-14 rounded-xl border border-[#0F764A]/25 shadow-xs shrink-0 object-cover"
+            className="w-12 h-12 md:w-14 md:h-14 rounded-xl border border-[#0F764A]/25 bg-white shadow-xs shrink-0 object-contain"
           />
           <div className="min-w-0">
             <h2 className="font-display text-sm md:text-base font-bold text-[#064E3B] truncate">

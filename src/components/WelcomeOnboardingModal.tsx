@@ -146,7 +146,7 @@ export function WelcomeOnboardingModal({ onClose }: WelcomeOnboardingModalProps)
                 src="/pwa-192x192.png"
                 alt="לוגו הממלכה שלי"
                 referrerPolicy="no-referrer"
-                className="w-11 h-11 rounded-xl border border-white/30 shadow-xs shrink-0 object-cover"
+                className="w-11 h-11 rounded-xl border border-white/30 bg-white shadow-xs shrink-0 object-contain"
               />
               <div className="min-w-0">
                 <h1

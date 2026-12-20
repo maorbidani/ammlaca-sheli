@@ -103,8 +103,10 @@ for (const icon of manifest.icons) {
   assert(fs.existsSync(iconPath), `Missing icon file in dist: ${icon.src}`);
 }
 assert(
-  fs.existsSync(path.join(distDir, 'assets/aistudio/20261202_185413_7e40b3e6.jpg')),
-  'Missing flyer image in dist/assets/aistudio'
+  fs.existsSync(
+    path.join(distDir, 'assets/aistudio/Screenshot_20261220_185619_WhatsAppBusiness_d22e7f21.jpg')
+  ),
+  'Missing official logo image in dist/assets/aistudio'
 );
 console.log('  ✓ PWA Manifest, PNG icons, Service Worker, and Vercel config verified.');
 
@@ -154,7 +156,7 @@ try {
     { path: '/pwa-192x192.png', type: 'image/png' },
     { path: '/pwa-512x512.png', type: 'image/png' },
     { path: '/apple-touch-icon.png', type: 'image/png' },
-    { path: '/assets/aistudio/20261202_185413_7e40b3e6.jpg', type: 'image/jpeg' },
+    { path: '/assets/aistudio/Screenshot_20261220_185619_WhatsAppBusiness_d22e7f21.jpg', type: 'image/jpeg' },
   ];
 
   for (const r of routes) {

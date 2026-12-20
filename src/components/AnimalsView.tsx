@@ -228,26 +228,26 @@ export function AnimalsView({
                 src="/pwa-192x192.png"
                 alt="סמל האפליקציה הממלכה שלי"
                 referrerPolicy="no-referrer"
-                className="w-16 h-16 rounded-2xl border border-[#0F764A]/25 shadow-sm shrink-0 object-cover"
+                className="w-16 h-16 rounded-2xl border border-[#0F764A]/25 bg-white shadow-sm shrink-0 object-contain"
               />
               <div>
                 <div className="font-display text-base font-bold text-[#064E3B]">
                   אייקון האפליקציה: &quot;הממלכה שלי&quot;
                 </div>
                 <p className="text-xs text-[#047857]">
-                  מעוצב מתוך הפלייר הרשמי של ממלכת החיות של גאולה
+                  הלוגו הרשמי של ממלכת החיות של גאולה
                 </p>
               </div>
             </div>
 
             {!imgFailed ? (
-              <div className="aspect-[3/4] max-h-[300px] w-full bg-[#F4F7F2] overflow-hidden border-b border-[#CBD5CE]">
+              <div className="w-full bg-white overflow-hidden border-b border-[#CBD5CE] flex items-center justify-center py-4 px-2">
                 <img
-                  src="/assets/aistudio/20261202_185413_7e40b3e6.jpg"
-                  alt="פלייר ממלכת החיות של גאולה"
+                  src="/assets/aistudio/Screenshot_20261220_185619_WhatsAppBusiness_d22e7f21.jpg"
+                  alt="לוגו ממלכת החיות של גאולה"
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
-                  className="w-full h-full object-cover object-top"
+                  className="w-full max-w-[340px] max-h-[260px] object-contain scale-[1.12]"
                 />
               </div>
             ) : (
