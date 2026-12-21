@@ -777,6 +777,83 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
     expect(within(monthSummary).getAllByText(/בוצע: 180 ₪/).length).toBe(3);
   });
 
+  it('shows circular bottom-center scroll-to-top button when scrolled down and scrolls back to top on click', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true, writable: true });
+    render(<App />);
+
+    // Hidden at top of page
+    expect(screen.queryByRole('button', { name: 'חזרה לראש הדף' })).not.toBeInTheDocument();
+
+    // Visible when scrolled down
+    Object.defineProperty(window, 'scrollY', { value: 250, configurable: true, writable: true });
+    fireEvent.scroll(window);
+    const scrollBtn = screen.getByRole('button', { name: 'חזרה לראש הדף' });
+    expect(scrollBtn).toBeInTheDocument();
+    expect(scrollBtn.className).toContain('rounded-full');
+    expect(scrollBtn.className).toContain('left-1/2');
+
+    // Clicking scrolls back to top smoothly
+    await user.click(scrollBtn);
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+
+    // Hidden again at top
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true, writable: true });
+    fireEvent.scroll(window);
+    expect(screen.queryByRole('button', { name: 'חזרה לראש הדף' })).not.toBeInTheDocument();
+
+    scrollToSpy.mockRestore();
+  });
+
+  it('closes modals via Escape key, blocks duplicate animal names, and rejects corrupted backup JSON safely', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    render(<App />);
+
+    // ActivityModal closes on Escape
+    await user.click(screen.getByRole('button', { name: /פעילות חדשה/i }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // DailyReportModal closes on Escape
+    await user.click(screen.getByRole('button', { name: /דו״ח יומי/i }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Duplicate animal prevention
+    await user.click(screen.getByRole('button', { name: 'החיות שלי' }));
+    const animalNameInput = screen.getByPlaceholderText(/שם החיה/i);
+    await user.type(animalNameInput, 'ארנבת');
+    await user.click(screen.getByRole('button', { name: 'הוסף חיה' }));
+    expect(screen.getByText(/החיה "ארנבת" כבר קיימת ברשימה/i)).toBeInTheDocument();
+
+    // Corrupted backup JSON rejected safely
+    const fileInput = screen.getByLabelText('בחר קובץ גיבוי JSON');
+    const badFile = new File(['{not valid json'], 'bad.json', {
+      type: 'application/json',
+    });
+    await user.upload(fileInput, badFile);
+    expect(
+      await screen.findByText(/לא ניתן לקרוא את קובץ ה-JSON/i)
+    ).toBeInTheDocument();
+
+    // Structurally malformed backup JSON rejected safely (no crash)
+    const malformedFile = new File(
+      [JSON.stringify({ kindergartens: [null], animals: [], sessions: [null] })],
+      'malformed.json',
+      { type: 'application/json' }
+    );
+    await user.upload(fileInput, malformedFile);
+    expect(
+      await screen.findByText(/נתוני הגנים בקובץ הגיבוי אינם תקינים/i)
+    ).toBeInTheDocument();
+  });
+
   it('passes DOM accessibility checks: every button and image has an accessible name/alt', () => {
     const { container } = render(<App />);
     const buttons = Array.from(container.querySelectorAll('button'));

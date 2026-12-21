@@ -47,6 +47,7 @@ export function AnimalsView({
   const [careNote, setCareNote] = useState('');
   const [imgFailed, setImgFailed] = useState(false);
   const [backupMessage, setBackupMessage] = useState('');
+  const [animalError, setAnimalError] = useState('');
   const [confirmReset, setConfirmReset] = useState<'clear' | 'demo' | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -61,15 +62,27 @@ export function AnimalsView({
 
   const handleAdd = (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    const cleaned = name.trim();
+    if (!cleaned) {
+      setAnimalError('יש להזין שם חיה.');
+      return;
+    }
+    const exists = animals.some(
+      (a) => a.name.trim().toLowerCase() === cleaned.toLowerCase()
+    );
+    if (exists) {
+      setAnimalError(`החיה "${cleaned}" כבר קיימת ברשימה.`);
+      return;
+    }
     onAddAnimal({
-      name: name.trim(),
+      name: cleaned,
       category,
       careNote: careNote.trim() || undefined,
       active: true,
     });
     setName('');
     setCareNote('');
+    setAnimalError('');
   };
 
   const handleDownloadBackup = () => {
@@ -133,6 +146,11 @@ export function AnimalsView({
             <h2 className="font-display text-base font-bold text-[#111C16]">
               הוספת חיה חדשה לרשימה
             </h2>
+            {animalError && (
+              <div className="p-2.5 rounded-lg bg-[#FEE2E2] border border-[#DC2626]/30 text-xs font-semibold text-[#991B1B]">
+                {animalError}
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input
                 type="text"
@@ -270,10 +288,14 @@ export function AnimalsView({
               </h2>
               <div className="space-y-2.5">
                 <div>
-                  <label className="block text-xs font-semibold text-[#3F4D44] mb-1">
+                  <label
+                    htmlFor="business-name-input"
+                    className="block text-xs font-semibold text-[#3F4D44] mb-1"
+                  >
                     שם העסק
                   </label>
                   <input
+                    id="business-name-input"
                     type="text"
                     value={profile.businessName}
                     onChange={(e) =>
@@ -283,7 +305,10 @@ export function AnimalsView({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#3F4D44] mb-1">
+                  <label
+                    htmlFor="business-phone-input"
+                    className="block text-xs font-semibold text-[#3F4D44] mb-1"
+                  >
                     טלפון העסק
                   </label>
                   <div className="relative">
@@ -292,6 +317,7 @@ export function AnimalsView({
                       aria-hidden="true"
                     />
                     <input
+                      id="business-phone-input"
                       type="tel"
                       dir="ltr"
                       value={profile.phone}
@@ -343,6 +369,7 @@ export function AnimalsView({
                 ref={fileInputRef}
                 type="file"
                 accept=".json,application/json"
+                aria-label="בחר קובץ גיבוי JSON"
                 onChange={handleFileChange}
                 className="hidden"
               />

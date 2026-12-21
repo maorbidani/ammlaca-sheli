@@ -1,5 +1,5 @@
 import { Check, Edit3, Plus, Repeat, Trash2, X } from 'lucide-react';
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   ActivitySession,
   ActivityStatus,
@@ -131,6 +131,14 @@ export function ActivityModal({
   onRemoveAnimalFromHistory,
   onClearAnimalHistory,
 }: ActivityModalProps) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const initialKgId = editingSession?.kindergartenId || kindergartens[0]?.id || '';
   const initialKg = kindergartens.find((k) => k.id === initialKgId);
   const initialGroups = editingSession

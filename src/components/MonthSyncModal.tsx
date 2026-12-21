@@ -1,5 +1,5 @@
 import { AlertTriangle, Check, RefreshCw, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivitySession, Animal, Kindergarten, MonthSyncCandidate } from '../types';
 import {
   buildMonthSyncCandidates,
@@ -38,6 +38,14 @@ export function MonthSyncModal({
   const [targetMonth, setTargetMonth] = useState(initialTargetMonth);
   const [includeBirthdays, setIncludeBirthdays] = useState(false);
   const [replaceExisting, setReplaceExisting] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const candidates = useMemo(() => {
     return buildMonthSyncCandidates(
@@ -191,10 +199,8 @@ export function MonthSyncModal({
                         </span>
                       </div>
                       <div className="text-[#5A665E]">
-                        {c.groupName && c.groupName !== c.kindergartenName
-                          ? c.groupName.includes(c.kindergartenName)
-                            ? c.groupName
-                            : `${c.kindergartenName} — ${c.groupName}`
+                        {c.groupIds && c.groupIds.length > 1
+                          ? `${c.kindergartenName} (${c.groupIds.length} קבוצות)`
                           : c.kindergartenName}{' '}
                         ({c.kindergartenType})
                       </div>

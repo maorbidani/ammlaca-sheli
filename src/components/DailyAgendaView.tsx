@@ -26,7 +26,9 @@ import {
   getSessionPrice,
   HEBREW_DAYS_SHORT,
   parseIsoDate,
+  sanitizePhoneForTel,
   sortSessionsByTime,
+  buildWhatsAppPhone,
 } from '../utils/scheduleHelpers';
 import { getActivityTypeTheme } from '../utils/themeColors';
 import { BroughtAnimalsList } from './BroughtAnimalsList';
@@ -288,7 +290,8 @@ export function DailyAgendaView({
               kg
             );
 
-            const cleanWhatsappPhone = (kg?.phone || '').replace(/\D/g, '').replace(/^0/, '972');
+            const cleanWhatsappPhone = buildWhatsAppPhone(kg?.phone);
+            const cleanTelPhone = sanitizePhoneForTel(kg?.phone);
             const durationText = formatDurationHebrew(
               computeDurationMinutes(session.startTime, session.endTime)
             );
@@ -371,9 +374,9 @@ export function DailyAgendaView({
                     })()}
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#3F4D44]">
-                      {kg?.phone && (
+                      {kg?.phone && cleanTelPhone && (
                         <a
-                          href={`tel:${kg.phone}`}
+                          href={`tel:${cleanTelPhone}`}
                           className="inline-flex items-center gap-1.5 text-[#111C16] hover:text-[#0F764A] font-semibold tabular-nums"
                         >
                           <Phone className="w-3.5 h-3.5 text-[#0F764A]" aria-hidden="true" />

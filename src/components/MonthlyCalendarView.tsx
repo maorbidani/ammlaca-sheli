@@ -43,6 +43,7 @@ import {
   getSessionPrice,
   getYearMonth,
   HEBREW_DAYS_SHORT,
+  sanitizePhoneForTel,
   shiftYearMonth,
   sortSessionsByTime,
 } from '../utils/scheduleHelpers';
@@ -557,9 +558,9 @@ export function MonthlyCalendarView({
                           );
                         })()}
 
-                        {kg?.phone && (
+                        {kg?.phone && sanitizePhoneForTel(kg.phone) && (
                           <a
-                            href={`tel:${kg.phone}`}
+                            href={`tel:${sanitizePhoneForTel(kg.phone)}`}
                             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3F4D44] hover:text-[#0F764A] tabular-nums"
                           >
                             <Phone className="w-3.5 h-3.5 text-[#0F764A] shrink-0" aria-hidden="true" />

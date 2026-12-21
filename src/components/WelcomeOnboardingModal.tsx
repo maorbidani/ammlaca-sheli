@@ -11,7 +11,7 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DemoVideoPlayer } from './DemoVideoPlayer';
 import { PWAInstallButton } from './PWAInstallBanner';
 
@@ -123,6 +123,14 @@ const GUIDE_STEPS: GuideStep[] = [
 export function WelcomeOnboardingModal({ onClose }: WelcomeOnboardingModalProps) {
   const [stepIdx, setStepIdx] = useState(0);
   const [activeMode, setActiveMode] = useState<'guide' | 'video'>('guide');
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const currentStep = GUIDE_STEPS[stepIdx];
   const StepIcon = currentStep.icon;

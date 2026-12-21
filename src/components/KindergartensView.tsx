@@ -20,12 +20,14 @@ import {
   KindergartenGroup,
 } from '../types';
 import {
+  buildWhatsAppPhone,
   formatFullDateDDMMYYYY,
   formatShekels,
   formatShortDateDDMM,
   getEffectiveGroups,
   getKindergartenAnimalHistory,
   getSessionGroupsBreakdown,
+  sanitizePhoneForTel,
 } from '../utils/scheduleHelpers';
 import { getActivityTypeTheme } from '../utils/themeColors';
 import { BroughtAnimalsList } from './BroughtAnimalsList';
@@ -570,18 +572,18 @@ export function KindergartensView({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-xs">
-                  {activeKg.phone && (
+                  {activeKg.phone && sanitizePhoneForTel(activeKg.phone) && (
                     <a
-                      href={`tel:${activeKg.phone}`}
+                      href={`tel:${sanitizePhoneForTel(activeKg.phone)}`}
                       className="inline-flex items-center gap-1.5 font-semibold text-[#1D6B44] hover:underline tabular-nums"
                     >
                       <Phone className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{activeKg.phone}</span>
                     </a>
                   )}
-                  {activeKg.phone && (
+                  {activeKg.phone && buildWhatsAppPhone(activeKg.phone) && (
                     <a
-                      href={`https://wa.me/${activeKg.phone.replace(/\D/g, '').replace(/^0/, '972')}`}
+                      href={`https://wa.me/${buildWhatsAppPhone(activeKg.phone)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-[#17211B] hover:text-[#1D6B44]"

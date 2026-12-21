@@ -27,6 +27,7 @@ import {
   getSessionPrice,
   HEBREW_DAYS_FULL,
   parseIsoDate,
+  sanitizePhoneForTel,
   sortSessionsByTime,
 } from '../utils/scheduleHelpers';
 import { getActivityTypeTheme } from '../utils/themeColors';
@@ -356,9 +357,9 @@ export function WeeklyScheduleView({
                               </>
                             );
                           })()}
-                          {kg?.phone && (
+                          {kg?.phone && sanitizePhoneForTel(kg.phone) && (
                             <a
-                              href={`tel:${kg.phone}`}
+                              href={`tel:${sanitizePhoneForTel(kg.phone)}`}
                               className="inline-flex items-center gap-1 text-[11px] text-[#3F4D44] hover:text-[#0F764A] tabular-nums mt-0.5"
                             >
                               <Phone className="w-3 h-3" aria-hidden="true" />

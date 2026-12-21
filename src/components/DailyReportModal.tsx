@@ -6,7 +6,7 @@ import {
   Printer,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivitySession, Animal, BusinessProfile, Kindergarten } from '../types';
 import {
   buildDailyReportText,
@@ -17,6 +17,7 @@ import {
   getSessionDisplayLabel,
   getSessionGroupsBreakdown,
   getSessionPrice,
+  sanitizePhoneForTel,
   sortSessionsByTime,
 } from '../utils/scheduleHelpers';
 
@@ -39,6 +40,14 @@ export function DailyReportModal({
 }: DailyReportModalProps) {
   const [reportDate, setReportDate] = useState(initialDate);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const daySessions = useMemo(() => {
     return sortSessionsByTime(
@@ -236,9 +245,9 @@ export function DailyReportModal({
                             })()}
                           </td>
                           <td className="py-3.5 px-4 align-top whitespace-nowrap">
-                            {kg?.phone ? (
+                            {kg?.phone && sanitizePhoneForTel(kg.phone) ? (
                               <a
-                                href={`tel:${kg.phone}`}
+                                href={`tel:${sanitizePhoneForTel(kg.phone)}`}
                                 className="inline-flex items-center gap-1.5 text-[#1D6B44] font-medium tabular-nums hover:underline"
                               >
                                 <Phone className="w-3.5 h-3.5" aria-hidden="true" />

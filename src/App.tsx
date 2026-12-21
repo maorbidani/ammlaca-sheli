@@ -8,6 +8,7 @@ import { KindergartensView } from './components/KindergartensView';
 import { MonthlyCalendarView } from './components/MonthlyCalendarView';
 import { MonthSyncModal } from './components/MonthSyncModal';
 import { PWAInstallButton } from './components/PWAInstallBanner';
+import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { TopBar } from './components/TopBar';
 import { WeeklyScheduleView } from './components/WeeklyScheduleView';
 import { WelcomeOnboardingModal } from './components/WelcomeOnboardingModal';
@@ -75,6 +76,7 @@ export default function App() {
   } | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
   const showToast = (message: string) => {
     setToast(message);
@@ -565,10 +567,14 @@ export default function App() {
         </div>
       )}
 
+      <ScrollToTopButton onVisibilityChange={setShowScrollTop} />
+
       {toast && (
         <div
           role="status"
-          className="no-print fixed bottom-16 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#064E3B] text-white text-xs md:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-lg whitespace-nowrap"
+          className={`no-print fixed left-1/2 -translate-x-1/2 z-50 bg-[#064E3B] text-white text-xs md:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-lg whitespace-nowrap ${
+            showScrollTop ? 'bottom-32 md:bottom-22' : 'bottom-16 md:bottom-6'
+          }`}
         >
           {toast}
         </div>

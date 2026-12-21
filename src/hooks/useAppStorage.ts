@@ -23,14 +23,139 @@ const STORAGE_KEYS = {
   profile: 'geula_animals_profile_v1',
 };
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const VALID_STATUSES = new Set(['מתוכנן', 'בוצע', 'בוטל']);
+const VALID_TYPES = new Set([
+  'גן ילדים',
+  'מעון',
+  'משפחתון',
+  'חוג',
+  'יום הולדת',
+  'קייטנה',
+]);
+
 function readStorage<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(fallback) && !Array.isArray(parsed)) return fallback;
+    if (fallback && typeof fallback === 'object' && !Array.isArray(fallback)) {
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback;
+    }
+    return parsed as T;
   } catch {
     return fallback;
   }
+}
+
+function sanitizeKindergartens(raw: unknown): Kindergarten[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Kindergarten[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.id !== 'string' || !rec.id.trim()) continue;
+    if (typeof rec.name !== 'string' || !rec.name.trim()) continue;
+    const type =
+      typeof rec.type === 'string' && VALID_TYPES.has(rec.type)
+        ? (rec.type as Kindergarten['type'])
+        : 'גן ילדים';
+    const groups = Array.isArray(rec.groups)
+      ? rec.groups
+          .filter((g): g is Record<string, unknown> => Boolean(g && typeof g === 'object'))
+          .filter((g) => typeof g.id === 'string' && typeof g.name === 'string' && g.name.trim().length > 0)
+          .map((g) => ({
+            id: String(g.id),
+            name: String(g.name).trim(),
+            price:
+              typeof g.price === 'number' && Number.isFinite(g.price) && g.price >= 0
+                ? g.price
+                : 0,
+          }))
+      : undefined;
+    out.push({
+      id: rec.id,
+      name: rec.name.trim(),
+      type,
+      contactName: typeof rec.contactName === 'string' ? rec.contactName.trim() : '',
+      phone: typeof rec.phone === 'string' ? rec.phone.trim() : '',
+      address: typeof rec.address === 'string' && rec.address.trim() ? rec.address.trim() : undefined,
+      notes: typeof rec.notes === 'string' && rec.notes.trim() ? rec.notes.trim() : undefined,
+      defaultPrice:
+        typeof rec.defaultPrice === 'number' && Number.isFinite(rec.defaultPrice) && rec.defaultPrice >= 0
+          ? rec.defaultPrice
+          : undefined,
+      groups: groups && groups.length > 0 ? groups : undefined,
+    });
+  }
+  return out;
+}
+
+function sanitizeAnimals(raw: unknown): Animal[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Animal[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.id !== 'string' || !rec.id.trim()) continue;
+    if (typeof rec.name !== 'string' || !rec.name.trim()) continue;
+    out.push({
+      id: rec.id,
+      name: rec.name.trim(),
+      category: typeof rec.category === 'string' && rec.category.trim() ? rec.category.trim() : 'אחר',
+      careNote:
+        typeof rec.careNote === 'string' && rec.careNote.trim() ? rec.careNote.trim() : undefined,
+      active: typeof rec.active === 'boolean' ? rec.active : true,
+    });
+  }
+  return out;
+}
+
+function sanitizeSessions(raw: unknown): ActivitySession[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ActivitySession[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.id !== 'string' || !rec.id.trim()) continue;
+    if (typeof rec.kindergartenId !== 'string' || !rec.kindergartenId.trim()) continue;
+    if (typeof rec.date !== 'string' || !ISO_DATE_RE.test(rec.date)) continue;
+    const status =
+      typeof rec.status === 'string' && VALID_STATUSES.has(rec.status)
+        ? (rec.status as ActivitySession['status'])
+        : 'מתוכנן';
+    const animalsBrought = Array.isArray(rec.animalsBrought)
+      ? rec.animalsBrought.filter((a): a is string => typeof a === 'string')
+      : [];
+    const groupIds = Array.isArray(rec.groupIds)
+      ? rec.groupIds.filter((g): g is string => typeof g === 'string')
+      : undefined;
+    const groupNames = Array.isArray(rec.groupNames)
+      ? rec.groupNames.filter((g): g is string => typeof g === 'string')
+      : undefined;
+    out.push({
+      id: rec.id,
+      date: rec.date,
+      startTime: typeof rec.startTime === 'string' && rec.startTime ? rec.startTime : '09:00',
+      endTime: typeof rec.endTime === 'string' && rec.endTime ? rec.endTime : '09:45',
+      kindergartenId: rec.kindergartenId,
+      groupId: typeof rec.groupId === 'string' ? rec.groupId : undefined,
+      groupName: typeof rec.groupName === 'string' ? rec.groupName : undefined,
+      groupIds: groupIds && groupIds.length > 0 ? groupIds : undefined,
+      groupNames: groupNames && groupNames.length > 0 ? groupNames : undefined,
+      animalsBrought,
+      status,
+      price:
+        typeof rec.price === 'number' && Number.isFinite(rec.price) && rec.price >= 0
+          ? rec.price
+          : undefined,
+      notes: typeof rec.notes === 'string' && rec.notes.trim() ? rec.notes.trim() : undefined,
+      syncedFromMonth:
+        typeof rec.syncedFromMonth === 'string' ? rec.syncedFromMonth : undefined,
+    });
+  }
+  return out;
 }
 
 export function useAppStorage() {
@@ -85,11 +210,27 @@ export function useAppStorage() {
           const rows = await res.json();
           const data = Array.isArray(rows) ? rows[0] : null;
           if (data) {
-            if (Array.isArray(data.kindergartens)) setKindergartens(data.kindergartens);
-            if (Array.isArray(data.animals)) setAnimals(data.animals);
-            if (Array.isArray(data.sessions)) setSessions(data.sessions);
+            if (Array.isArray(data.kindergartens)) {
+              setKindergartens(sanitizeKindergartens(data.kindergartens));
+            }
+            if (Array.isArray(data.animals)) {
+              setAnimals(sanitizeAnimals(data.animals));
+            }
+            if (Array.isArray(data.sessions)) {
+              setSessions(sanitizeSessions(data.sessions));
+            }
             if (data.profile && typeof data.profile.businessName === 'string') {
-              setProfile(data.profile);
+              setProfile({
+                businessName: data.profile.businessName.trim() || DEFAULT_BUSINESS_PROFILE.businessName,
+                ownerName:
+                  typeof data.profile.ownerName === 'string'
+                    ? data.profile.ownerName
+                    : DEFAULT_BUSINESS_PROFILE.ownerName,
+                phone:
+                  typeof data.profile.phone === 'string'
+                    ? data.profile.phone
+                    : DEFAULT_BUSINESS_PROFILE.phone,
+              });
             }
           }
         }
@@ -176,17 +317,35 @@ export function useAppStorage() {
       const parsed = JSON.parse(jsonText);
       if (
         !parsed ||
+        typeof parsed !== 'object' ||
         !Array.isArray(parsed.kindergartens) ||
         !Array.isArray(parsed.animals) ||
         !Array.isArray(parsed.sessions)
       ) {
         return { ok: false, error: 'קובץ הגיבוי אינו בפורמט תקין.' };
       }
-      setKindergartens(parsed.kindergartens);
-      setAnimals(parsed.animals);
-      setSessions(parsed.sessions);
-      if (parsed.profile && typeof parsed.profile.businessName === 'string') {
-        setProfile(parsed.profile);
+      const nextKgs = sanitizeKindergartens(parsed.kindergartens);
+      const nextAnimals = sanitizeAnimals(parsed.animals);
+      const nextSessions = sanitizeSessions(parsed.sessions);
+      if (parsed.kindergartens.length > 0 && nextKgs.length === 0) {
+        return { ok: false, error: 'נתוני הגנים בקובץ הגיבוי אינם תקינים.' };
+      }
+      setKindergartens(nextKgs);
+      setAnimals(nextAnimals);
+      setSessions(nextSessions);
+      if (parsed.profile && typeof parsed.profile === 'object' && typeof parsed.profile.businessName === 'string') {
+        setProfile({
+          businessName:
+            parsed.profile.businessName.trim() || DEFAULT_BUSINESS_PROFILE.businessName,
+          ownerName:
+            typeof parsed.profile.ownerName === 'string'
+              ? parsed.profile.ownerName
+              : DEFAULT_BUSINESS_PROFILE.ownerName,
+          phone:
+            typeof parsed.profile.phone === 'string'
+              ? parsed.profile.phone
+              : DEFAULT_BUSINESS_PROFILE.phone,
+        });
       }
       return { ok: true };
     } catch {

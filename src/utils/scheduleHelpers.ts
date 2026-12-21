@@ -49,12 +49,16 @@ export function formatIsoDate(date: Date): string {
 }
 
 export function parseIsoDate(iso: string): Date {
+  if (!iso || typeof iso !== 'string') return new Date();
   const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
+    return new Date();
+  }
+  return new Date(y, m - 1, d);
 }
 
 export function getYearMonth(isoDate: string): string {
-  return isoDate.slice(0, 7);
+  return typeof isoDate === 'string' && isoDate.length >= 7 ? isoDate.slice(0, 7) : '';
 }
 
 export function formatYearMonth(year: number, monthIndex: number): string {
@@ -73,19 +77,41 @@ export function formatHebrewMonthTitle(yearMonth: string): string {
 }
 
 export function formatShortDateDDMM(isoDate: string): string {
-  const [, m, d] = isoDate.split('-');
-  return `${d}/${m}`;
+  if (!isoDate || typeof isoDate !== 'string') return '';
+  const parts = isoDate.split('-');
+  if (parts.length < 3 || !parts[1] || !parts[2]) return '';
+  return `${parts[2]}/${parts[1]}`;
 }
 
 export function formatFullDateDDMMYYYY(isoDate: string): string {
-  const [y, m, d] = isoDate.split('-');
-  return `${d}/${m}/${y}`;
+  if (!isoDate || typeof isoDate !== 'string') return '';
+  const parts = isoDate.split('-');
+  if (parts.length < 3 || !parts[0] || !parts[1] || !parts[2]) return '';
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
 export function formatHebrewDayAndDate(isoDate: string): string {
   const dt = parseIsoDate(isoDate);
-  const dayName = HEBREW_DAYS_FULL[dt.getDay()];
+  const dayName = HEBREW_DAYS_FULL[dt.getDay()] || '';
   return `${dayName}, ${formatFullDateDDMMYYYY(isoDate)}`;
+}
+
+/**
+ * Strips any unsafe characters from a phone number before placing it in a tel: href.
+ */
+export function sanitizePhoneForTel(phone?: string | null): string {
+  if (!phone || typeof phone !== 'string') return '';
+  return phone.replace(/[^\d+\-*#]/g, '');
+}
+
+/**
+ * Converts a local Israeli phone number into a digits-only WhatsApp wa.me path segment.
+ */
+export function buildWhatsAppPhone(phone?: string | null): string {
+  if (!phone || typeof phone !== 'string') return '';
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 7) return '';
+  return digits.startsWith('0') ? `972${digits.slice(1)}` : digits;
 }
 
 export function getDaysInMonth(year: number, monthIndex: number): number {

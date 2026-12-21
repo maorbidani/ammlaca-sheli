@@ -77,8 +77,15 @@ for (const file of srcFiles) {
   assert(!content.includes('window.alert'), `${file} contains window.alert`);
   assert(!content.includes('window.open('), `${file} contains window.open`);
   assert(!content.includes('unsplash.com'), `${file} contains external unsplash URL`);
+  assert(!content.includes('dangerouslySetInnerHTML'), `${file} contains dangerouslySetInnerHTML`);
+  assert(!content.includes('innerHTML'), `${file} contains innerHTML`);
+  assert(!content.includes('document.write'), `${file} contains document.write`);
+  assert(!/\beval\s*\(/.test(content), `${file} contains eval()`);
+  assert(!content.includes('new Function'), `${file} contains new Function`);
+  assert(!/javascript:/i.test(content), `${file} contains javascript: scheme`);
+  assert(!/(AIza[0-9A-Za-z\-_]{35}|sk-[0-9A-Za-z]{20,}|ghp_[0-9A-Za-z]{20,})/.test(content), `${file} contains potential hardcoded secret`);
 }
-console.log(`  ✓ Audited ${srcFiles.length} TypeScript/React source files cleanly.`);
+console.log(`  ✓ Audited ${srcFiles.length} TypeScript/React source files cleanly (UX/RTL/Security).`);
 
 console.log('--- 3. PWA Manifest, Icons & Vercel Config Audit ---');
 const vercelJson = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));

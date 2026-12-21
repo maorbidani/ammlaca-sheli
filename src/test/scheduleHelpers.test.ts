@@ -7,12 +7,15 @@ import {
   buildMonthlySummaryText,
   buildMonthGrid,
   buildMonthSyncCandidates,
+  buildWhatsAppPhone,
   computeDurationMinutes,
   computeMonthlyKindergartenSummaries,
   computeMonthlySummaryStats,
   formatDurationHebrew,
+  formatFullDateDDMMYYYY,
   formatHebrewGroupsCount,
   formatShekels,
+  formatShortDateDDMM,
   getEffectiveGroups,
   getKindergartenAnimalHistory,
   getMissingGroupsInfo,
@@ -20,6 +23,9 @@ import {
   getSessionDisplayLabel,
   getSessionGroupsBreakdown,
   getSessionPrice,
+  getYearMonth,
+  parseIsoDate,
+  sanitizePhoneForTel,
   shiftYearMonth,
   sortSessionsByTime,
 } from '../utils/scheduleHelpers';
@@ -609,5 +615,49 @@ describe('Schedule Helpers — Unit & Functional QA', () => {
       groupName: 'גן חני גיל שנתיים',
     };
     expect(getMissingGroupsInfo(splitA, [splitA, splitB], haniKg)).toBeNull();
+  });
+
+  it('sanitizes tel: & WhatsApp phone links, handles malformed dates safely, and reconciles discounted multi-group totals without rounding drift', () => {
+    expect(sanitizePhoneForTel('050-6030039')).toBe('050-6030039');
+    expect(sanitizePhoneForTel('050-1234567;alert(1)')).toBe('050-12345671');
+    expect(sanitizePhoneForTel('javascript:alert(1)')).toBe('1');
+    expect(sanitizePhoneForTel('')).toBe('');
+
+    expect(buildWhatsAppPhone('050-6030039')).toBe('972506030039');
+    expect(buildWhatsAppPhone('123')).toBe('');
+    expect(buildWhatsAppPhone('abc')).toBe('');
+
+    expect(formatShortDateDDMM('')).toBe('');
+    expect(formatShortDateDDMM('bad')).toBe('');
+    expect(formatFullDateDDMMYYYY('')).toBe('');
+    expect(getYearMonth('bad')).toBe('');
+    expect(parseIsoDate('invalid') instanceof Date).toBe(true);
+
+    const discKg: Kindergarten = {
+      id: 'kg-disc',
+      name: 'גן דקלה',
+      type: 'גן ילדים',
+      contactName: 'דקלה',
+      phone: '050-1112233',
+      groups: [
+        { id: 'd1', name: 'קבוצה 1', price: 180 },
+        { id: 'd2', name: 'קבוצה 2', price: 180 },
+        { id: 'd3', name: 'קבוצה 3', price: 180 },
+      ],
+    };
+    const discounted: ActivitySession = {
+      id: 's-disc',
+      date: '2026-12-10',
+      startTime: '09:00',
+      endTime: '11:00',
+      kindergartenId: 'kg-disc',
+      groupIds: ['d1', 'd2', 'd3'],
+      animalsBrought: [],
+      status: 'בוצע',
+      price: 500,
+    };
+    const breakdown = getSessionGroupsBreakdown(discounted, discKg);
+    const sum = breakdown.reduce((acc, b) => acc + b.price, 0);
+    expect(sum).toBe(500);
   });
 });

@@ -125,7 +125,11 @@ export function PWAInstallButton({ compact = false }: PWAInstallBannerProps) {
                 כדי שהדפדפן יתקין את האפליקציה ישירות לדף הבית בלחיצה אחת, יש לפתוח אותה קודם בחלון דפדפן עצמאי (מחוץ למסך התצוגה):
               </p>
               <a
-                href={typeof window !== 'undefined' ? window.location.href : '/'}
+                href={
+                  typeof window !== 'undefined' && /^https?:\/\//i.test(window.location.href)
+                    ? window.location.href
+                    : '/'
+                }
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 bg-[#0F764A] hover:bg-[#0B5A38] text-white font-bold rounded-xl transition-colors"
