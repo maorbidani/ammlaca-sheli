@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ActivitySession, Animal, Kindergarten } from '../types';
 import {
+  buildDailyPlaceSummaries,
   computeDurationMinutes,
   formatDurationHebrew,
   formatFullDateDDMMYYYY,
@@ -19,6 +20,10 @@ import {
   formatShekels,
   formatShortDateDDMM,
   getKindergartenAnimalHistory,
+  getMissingGroupsInfo,
+  getSessionDisplayLabel,
+  getSessionGroup,
+  getSessionGroupsBreakdown,
   getSessionPrice,
   HEBREW_DAYS_FULL,
   parseIsoDate,
@@ -36,6 +41,7 @@ interface WeeklyScheduleViewProps {
   onAddActivity: (dateIso: string) => void;
   onEditActivity: (session: ActivitySession) => void;
   onToggleStatus: (session: ActivitySession) => void;
+  onIncludeAllGroups?: (session: ActivitySession) => void;
   onOpenDailyView: (dateIso: string) => void;
   onOpenDailyReport: (dateIso: string) => void;
 }
@@ -50,6 +56,7 @@ export function WeeklyScheduleView({
   onAddActivity,
   onEditActivity,
   onToggleStatus,
+  onIncludeAllGroups,
   onOpenDailyView,
   onOpenDailyReport,
 }: WeeklyScheduleViewProps) {
@@ -205,8 +212,8 @@ export function WeeklyScheduleView({
                     {' · '}
                     <span>
                       {daySessions.length > 0
-                        ? daySessions
-                            .map((s) => kindergartensMap[s.kindergartenId]?.name || 'גן')
+                        ? buildDailyPlaceSummaries(daySessions, kindergartensMap)
+                            .map((p) => p.label)
                             .join(', ')
                         : 'יום פנוי'}
                     </span>
@@ -240,12 +247,16 @@ export function WeeklyScheduleView({
                   daySessions.map((session) => {
                     const kg = kindergartensMap[session.kindergartenId];
                     const theme = getActivityTypeTheme(kg?.type);
+                    const sessionGroup = getSessionGroup(session, kg);
+                    const displayLabel = getSessionDisplayLabel(session, kg);
                     const history = getKindergartenAnimalHistory(
                       session.kindergartenId,
                       sessions,
                       animalsMap,
                       session.date,
-                      session.id
+                      session.id,
+                      sessionGroup?.id,
+                      kg
                     );
                     const chosenAnimals = session.animalsBrought
                       .map((id) => animalsMap[id]?.name)
@@ -310,8 +321,41 @@ export function WeeklyScheduleView({
                             )}
                           </div>
                           <h3 className="font-display text-sm font-bold text-[#111C16] leading-snug">
-                            {kg?.name || 'מקום לא ידוע'}
+                            {displayLabel}
                           </h3>
+                          {(() => {
+                            const breakdown = getSessionGroupsBreakdown(session, kg);
+                            const missing = getMissingGroupsInfo(session, sessions, kg);
+                            return (
+                              <>
+                                {breakdown.length > 1 ? (
+                                  <ul className="mt-1 text-[10px] text-[#3F4D44] space-y-0.5">
+                                    {breakdown.map((b, bIdx) => (
+                                      <li
+                                        key={`${b.group.id}-${bIdx}`}
+                                        className="flex items-center justify-between gap-1"
+                                      >
+                                        <span className="truncate">{b.group.name}</span>
+                                        <span className="tabular-nums font-bold text-[#0F764A] shrink-0">
+                                          {formatShekels(b.price)}
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                ) : (
+                                  missing && onIncludeAllGroups && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onIncludeAllGroups(session)}
+                                      className="mt-1 w-full min-h-[30px] px-2 py-1 rounded-md bg-[#FFFBEB] hover:bg-[#FEF3C7] border border-[#D97706]/50 text-[#78350F] text-[10px] font-bold cursor-pointer transition-colors text-center"
+                                    >
+                                      כלול את כל {missing.allGroups.length} הקבוצות ({formatShekels(missing.allGroupsSum)})
+                                    </button>
+                                  )
+                                )}
+                              </>
+                            );
+                          })()}
                           {kg?.phone && (
                             <a
                               href={`tel:${kg.phone}`}
@@ -334,19 +378,34 @@ export function WeeklyScheduleView({
                             </span>
                           </div>
 
-                          {history.lastVisit && (
+                          {history.broughtEntries.length > 0 && (
                             <div
-                              className={`flex items-start gap-1 rounded px-1.5 py-1 ${
+                              className={`rounded px-2 py-1.5 space-y-1 ${
                                 repeatedFromLast
-                                  ? 'bg-[#FEF3C7] text-[#92400E] font-bold border border-[#D97706]/50'
-                                  : 'bg-white/80 text-[#78350F]'
+                                  ? 'bg-[#FEF3C7] text-[#92400E] border border-[#D97706]/50'
+                                  : 'bg-white/85 text-[#78350F] border border-[#D97706]/25'
                               }`}
                             >
-                              <AlertTriangle className="w-3 h-3 text-[#B45309] shrink-0 mt-0.5" aria-hidden="true" />
-                              <span>
-                                קודם ({formatShortDateDDMM(history.lastVisit.date)}):{' '}
-                                {history.lastVisit.animalNames.join(', ')}
-                              </span>
+                              <div className="flex items-center gap-1 font-bold">
+                                <AlertTriangle className="w-3 h-3 text-[#B45309] shrink-0" aria-hidden="true" />
+                                <span>חיות שכבר הובאו:</span>
+                              </div>
+                              <ul className="space-y-0.5 pr-4">
+                                {history.broughtEntries.map((entry, idx) => (
+                                  <li
+                                    key={`${entry.activityId}-${entry.animalId}-${idx}`}
+                                    className="leading-snug flex items-baseline gap-1"
+                                  >
+                                    <span className="tabular-nums font-bold shrink-0">
+                                      {formatShortDateDDMM(entry.date)}
+                                    </span>
+                                    <span aria-hidden="true">-</span>
+                                    <span className={entry.isLastVisit ? 'font-bold' : 'font-medium'}>
+                                      {entry.name}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
                             </div>
                           )}
                         </div>

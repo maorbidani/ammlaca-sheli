@@ -191,7 +191,12 @@ export function MonthSyncModal({
                         </span>
                       </div>
                       <div className="text-[#5A665E]">
-                        {c.kindergartenName} ({c.kindergartenType})
+                        {c.groupName && c.groupName !== c.kindergartenName
+                          ? c.groupName.includes(c.kindergartenName)
+                            ? c.groupName
+                            : `${c.kindergartenName} — ${c.groupName}`
+                          : c.kindergartenName}{' '}
+                        ({c.kindergartenType})
                       </div>
                     </div>
 

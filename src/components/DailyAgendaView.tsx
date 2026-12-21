@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   CheckCircle2,
   Clock,
   Edit3,
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react';
 import { ActivitySession, Animal, Kindergarten } from '../types';
 import {
+  buildDailyPlaceSummaries,
   computeDurationMinutes,
   formatDurationHebrew,
   formatHebrewDayAndDate,
@@ -19,12 +19,17 @@ import {
   formatShekels,
   formatShortDateDDMM,
   getKindergartenAnimalHistory,
+  getMissingGroupsInfo,
+  getSessionDisplayLabel,
+  getSessionGroup,
+  getSessionGroupsBreakdown,
   getSessionPrice,
   HEBREW_DAYS_SHORT,
   parseIsoDate,
   sortSessionsByTime,
 } from '../utils/scheduleHelpers';
 import { getActivityTypeTheme } from '../utils/themeColors';
+import { BroughtAnimalsList } from './BroughtAnimalsList';
 
 interface DailyAgendaViewProps {
   selectedDate: string;
@@ -37,7 +42,15 @@ interface DailyAgendaViewProps {
   onAddActivity: (dateIso: string) => void;
   onEditActivity: (session: ActivitySession) => void;
   onQuickUpdateAnimals: (sessionId: string, animalIds: string[]) => void;
+  onRemoveAnimalFromHistory: (
+    kindergartenId: string,
+    animalId: string,
+    groupId?: string,
+    sessionId?: string
+  ) => void;
+  onClearAnimalHistory: (kindergartenId: string, groupId?: string) => void;
   onToggleStatus: (session: ActivitySession) => void;
+  onIncludeAllGroups?: (session: ActivitySession) => void;
   onOpenDailyReport: (dateIso: string) => void;
 }
 
@@ -52,7 +65,10 @@ export function DailyAgendaView({
   onAddActivity,
   onEditActivity,
   onQuickUpdateAnimals,
+  onRemoveAnimalFromHistory,
+  onClearAnimalHistory,
   onToggleStatus,
+  onIncludeAllGroups,
   onOpenDailyReport,
 }: DailyAgendaViewProps) {
   const centerDt = parseIsoDate(selectedDate);
@@ -156,19 +172,14 @@ export function DailyAgendaView({
             const dayList = sortSessionsByTime(
               sessions.filter((s) => s.date === d.iso && s.status !== 'בוטל')
             );
-            const firstKgName =
-              dayList.length > 0
-                ? kindergartensMap[dayList[0].kindergartenId]?.name || 'גן'
-                : '';
+            const dayPlaces = buildDailyPlaceSummaries(dayList, kindergartensMap);
             const dayNamesSummary =
-              dayList.length === 0
+              dayPlaces.length === 0
                 ? '—'
-                : dayList.length === 1
-                ? firstKgName
-                : `${firstKgName} +${dayList.length - 1}`;
-            const fullDayNamesTitle = dayList
-              .map((s) => kindergartensMap[s.kindergartenId]?.name || 'גן')
-              .join(', ');
+                : dayPlaces.length === 1
+                ? dayPlaces[0].label
+                : `${dayPlaces[0].label} +${dayPlaces.length - 1}`;
+            const fullDayNamesTitle = dayPlaces.map((p) => p.label).join(', ');
             const isSelected = d.iso === selectedDate;
             const isToday = d.iso === todayIso;
 
@@ -213,8 +224,8 @@ export function DailyAgendaView({
             המקומות היום:{' '}
             <strong className="text-[#111C16]">
               {activeSessions.length > 0
-                ? activeSessions
-                    .map((s) => kindergartensMap[s.kindergartenId]?.name || 'גן')
+                ? buildDailyPlaceSummaries(activeSessions, kindergartensMap)
+                    .map((p) => p.label)
                     .join(' · ')
                 : 'אין פעילויות'}
             </strong>
@@ -265,12 +276,16 @@ export function DailyAgendaView({
           {daySessions.map((session) => {
             const kg = kindergartensMap[session.kindergartenId];
             const theme = getActivityTypeTheme(kg?.type);
+            const sessionGroup = getSessionGroup(session, kg);
+            const displayLabel = getSessionDisplayLabel(session, kg);
             const history = getKindergartenAnimalHistory(
               session.kindergartenId,
               sessions,
               animalsMap,
               session.date,
-              session.id
+              session.id,
+              sessionGroup?.id,
+              kg
             );
 
             const cleanWhatsappPhone = (kg?.phone || '').replace(/\D/g, '').replace(/^0/, '972');
@@ -311,8 +326,49 @@ export function DailyAgendaView({
                     </div>
 
                     <h2 className="font-display text-xl font-bold text-[#111C16]">
-                      {kg?.name || 'מקום לא ידוע'}
+                      {displayLabel}
                     </h2>
+
+                    {(() => {
+                      const breakdown = getSessionGroupsBreakdown(session, kg);
+                      const missing = getMissingGroupsInfo(session, sessions, kg);
+                      return (
+                        <>
+                          {breakdown.length > 1 ? (
+                            <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 rounded-lg bg-[#ECFDF5] border border-[#0F764A]/25 text-xs">
+                              {breakdown.map((b, bIdx) => (
+                                <span
+                                  key={`${b.group.id}-${bIdx}`}
+                                  className="inline-flex items-center gap-1 font-semibold text-[#064E3B]"
+                                >
+                                  <span>{b.group.name}</span>
+                                  <span className="tabular-nums font-bold text-[#0F764A]">
+                                    ({formatShekels(b.price)})
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            missing && (
+                              <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-lg bg-[#FFFBEB] border border-[#FCD34D] text-xs text-[#78350F]">
+                                <span className="font-semibold">
+                                  נבחרה {missing.selectedCount} מתוך {missing.allGroups.length} קבוצות ({breakdown[0]?.group.name})
+                                </span>
+                                {onIncludeAllGroups && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onIncludeAllGroups(session)}
+                                    className="px-2.5 py-1 min-h-[32px] rounded-md bg-[#0F764A] hover:bg-[#0B5A38] text-white font-bold cursor-pointer transition-colors"
+                                  >
+                                    כלול את כל {missing.allGroups.length} הקבוצות ({formatShekels(missing.allGroupsSum)})
+                                  </button>
+                                )}
+                              </div>
+                            )
+                          )}
+                        </>
+                      );
+                    })()}
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#3F4D44]">
                       {kg?.phone && (
@@ -370,37 +426,25 @@ export function DailyAgendaView({
                   </div>
                 </div>
 
-                {/* History Banner */}
-                {history.lastVisit ? (
-                  <div className="p-3 rounded-xl bg-[#FEF3C7] border border-[#F59E0B]/50 text-xs text-[#78350F] flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0" aria-hidden="true" />
-                      <span>
-                        <strong>היסטוריית {kg?.name}:</strong> בפעם האחרונה (
-                        {formatShortDateDDMM(history.lastVisit.date)}) הבאת{' '}
-                        <strong className="underline">
-                          {history.lastVisit.animalNames.join(', ')}
-                        </strong>
-                        {history.recentVisits.length > 1 && (
-                          <span className="text-[#92400E]">
-                            {' · '}קודם לכן:{' '}
-                            {history.recentVisits
-                              .slice(1, 3)
-                              .map(
-                                (v) =>
-                                  `${v.animalNames.join(', ')} (${formatShortDateDDMM(v.date)})`
-                              )
-                              .join(' · ')}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-3 rounded-xl bg-[#F4F7F2] border border-[#CBD5CE] text-xs text-[#3F4D44]">
-                    אין עדיין תיעוד חיות קודמות עבור {kg?.name || 'מקום זה'} — בחירת החיה היום תישמר למעקב עתידי.
-                  </div>
-                )}
+                {/* Full Brought-Animals History List with Single & Clear-All Removal */}
+                <BroughtAnimalsList
+                  title={`היסטוריית ${displayLabel}:`}
+                  history={history}
+                  highlightAnimalIds={session.animalsBrought}
+                  emptyText={`אין עדיין תיעוד חיות קודמות עבור ${displayLabel} — בחירת החיה היום תישמר למעקב עתידי.`}
+                  onRemoveAnimal={(animalId, sessionId) =>
+                    onRemoveAnimalFromHistory(
+                      session.kindergartenId,
+                      animalId,
+                      sessionGroup?.id,
+                      sessionId
+                    )
+                  }
+                  onClearAll={() =>
+                    onClearAnimalHistory(session.kindergartenId, sessionGroup?.id)
+                  }
+                  compact
+                />
 
                 {/* Quick Animal Selector */}
                 <div className="space-y-2 pt-1">

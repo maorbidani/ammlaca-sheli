@@ -38,6 +38,10 @@ export const DEFAULT_KINDERGARTENS: Kindergarten[] = [
     address: 'שד׳ הדקל 8',
     notes: 'שתי קבוצות ברצף בחצר הפנימית',
     defaultPrice: 400,
+    groups: [
+      { id: 'grp-hadas-1', name: 'מעון הדס — תינוקייה', price: 180 },
+      { id: 'grp-hadas-2', name: 'מעון הדס — בוגרים', price: 220 },
+    ],
   },
   {
     id: 'kg-shaked',

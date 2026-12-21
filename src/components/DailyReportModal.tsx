@@ -14,6 +14,8 @@ import {
   formatDurationHebrew,
   formatHebrewDayAndDate,
   formatShekels,
+  getSessionDisplayLabel,
+  getSessionGroupsBreakdown,
   getSessionPrice,
   sortSessionsByTime,
 } from '../utils/scheduleHelpers';
@@ -207,7 +209,7 @@ export function DailyReportModal({
                           </td>
                           <td className="py-3.5 px-4 align-top">
                             <div className="font-semibold text-[#17211B]">
-                              {kg?.name || 'מקום לא ידוע'}
+                              {getSessionDisplayLabel(session, kg)}
                             </div>
                             <div className="text-xs text-[#5A665E]">
                               {kg?.type || 'פעילות'}
@@ -216,6 +218,22 @@ export function DailyReportModal({
                                 : ''}
                               {session.notes ? ` · ${session.notes}` : ''}
                             </div>
+                            {(() => {
+                              const breakdown = getSessionGroupsBreakdown(session, kg);
+                              if (breakdown.length <= 1) return null;
+                              return (
+                                <div className="mt-1 text-[11px] text-[#064E3B] space-y-0.5">
+                                  {breakdown.map((b, bIdx) => (
+                                    <div key={`${b.group.id}-${bIdx}`}>
+                                      {b.group.name}:{' '}
+                                      <strong className="tabular-nums">
+                                        {formatShekels(b.price)}
+                                      </strong>
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="py-3.5 px-4 align-top whitespace-nowrap">
                             {kg?.phone ? (

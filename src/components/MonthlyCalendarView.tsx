@@ -22,17 +22,24 @@ import {
 import { useMemo, useState } from 'react';
 import { ActivitySession, Animal, BusinessProfile, Kindergarten } from '../types';
 import {
+  buildDailyPlaceSummaries,
   buildMonthlySummaryText,
   buildMonthGrid,
   computeDurationMinutes,
+  computeMonthlyKindergartenSummaries,
   computeMonthlySummaryStats,
   formatDurationHebrew,
   formatHebrewDayAndDate,
+  formatHebrewGroupsCount,
   formatHebrewMonthTitle,
   formatShekels,
   formatShortDateDDMM,
   getDaysInMonth,
   getKindergartenAnimalHistory,
+  getMissingGroupsInfo,
+  getSessionDisplayLabel,
+  getSessionGroup,
+  getSessionGroupsBreakdown,
   getSessionPrice,
   getYearMonth,
   HEBREW_DAYS_SHORT,
@@ -54,6 +61,7 @@ interface MonthlyCalendarViewProps {
   onAddActivity: (dateIso: string) => void;
   onEditActivity: (session: ActivitySession) => void;
   onToggleStatus: (session: ActivitySession) => void;
+  onIncludeAllGroups?: (session: ActivitySession) => void;
   onOpenMonthSync: (sourceMonth: string, targetMonth: string) => void;
   onOpenDailyReport: (dateIso: string) => void;
   onOpenWeeklyView: () => void;
@@ -72,6 +80,7 @@ export function MonthlyCalendarView({
   onAddActivity,
   onEditActivity,
   onToggleStatus,
+  onIncludeAllGroups,
   onOpenMonthSync,
   onOpenDailyReport,
   onOpenWeeklyView,
@@ -119,9 +128,25 @@ export function MonthlyCalendarView({
     [sessions, kindergartensMap, currentYearMonth]
   );
 
+  const monthlyKgSummaries = useMemo(
+    () =>
+      computeMonthlyKindergartenSummaries(
+        sessions,
+        kindergartensMap,
+        currentYearMonth
+      ),
+    [sessions, kindergartensMap, currentYearMonth]
+  );
+
   const monthlySummaryText = useMemo(
-    () => buildMonthlySummaryText(currentYearMonth, monthlyStats, profile),
-    [currentYearMonth, monthlyStats, profile]
+    () =>
+      buildMonthlySummaryText(
+        currentYearMonth,
+        monthlyStats,
+        profile,
+        monthlyKgSummaries
+      ),
+    [currentYearMonth, monthlyStats, profile, monthlyKgSummaries]
   );
 
   const handleCopyMonthlySummary = async () => {
@@ -301,57 +326,80 @@ export function MonthlyCalendarView({
                     )}
                   </div>
 
-                  {/* Desktop semantic color chips with multi-line wrapping */}
-                  <div className="w-full space-y-1 hidden sm:block">
-                    {daySessions.slice(0, 3).map((s) => {
-                      const kg = kindergartensMap[s.kindergartenId];
-                      const theme = getActivityTypeTheme(kg?.type);
-                      const hasAnimal = s.animalsBrought.length > 0;
-                      return (
-                        <div
-                          key={s.id}
-                          className={`text-[11px] leading-[1.25] px-1.5 py-1 rounded border whitespace-normal break-words ${theme.surface} ${theme.border} text-[#111C16]`}
-                        >
-                          <span className="tabular-nums font-bold">{s.startTime}</span>{' '}
-                          <span className="font-medium">{kg?.name || 'גן'}</span>
-                          {hasAnimal && (
-                            <span className={`font-semibold ${theme.text}`}>
-                              {' · '}
-                              {animalsMap[s.animalsBrought[0]]?.name}
-                            </span>
+                  {/* Desktop semantic color chips grouping same-day kindergarten groups e.g. "גן תמר (2 קבוצות)" */}
+                  {(() => {
+                    const placeSummaries = buildDailyPlaceSummaries(
+                      daySessions,
+                      kindergartensMap
+                    );
+                    return (
+                      <>
+                        <div className="w-full space-y-1 hidden sm:block">
+                          {placeSummaries.slice(0, 3).map((place) => {
+                            const kg = kindergartensMap[place.kindergartenId];
+                            const theme = getActivityTypeTheme(kg?.type);
+                            const firstAnimalId = place.sessions.find(
+                              (s) => s.animalsBrought.length > 0
+                            )?.animalsBrought[0];
+                            return (
+                              <div
+                                key={place.kindergartenId}
+                                className={`text-[11px] leading-[1.25] px-1.5 py-1 rounded border whitespace-normal break-words ${theme.surface} ${theme.border} text-[#111C16]`}
+                              >
+                                <span className="tabular-nums font-bold">
+                                  {place.firstSession.startTime}
+                                </span>{' '}
+                                <span className="font-medium">{place.label}</span>
+                                {firstAnimalId && animalsMap[firstAnimalId]?.name && (
+                                  <span className={`font-semibold ${theme.text}`}>
+                                    {' · '}
+                                    {animalsMap[firstAnimalId].name}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                          {placeSummaries.length > 3 && (
+                            <div className="text-[11px] text-[#0F764A] font-bold px-1">
+                              + עוד {placeSummaries.length - 3}
+                            </div>
                           )}
                         </div>
-                      );
-                    })}
-                    {daySessions.length > 3 && (
-                      <div className="text-[11px] text-[#0F764A] font-bold px-1">
-                        + עוד {daySessions.length - 3}
-                      </div>
-                    )}
-                  </div>
 
-                  {/* Mobile place-name chips with multi-line wrapping so names are never cut off */}
-                  {daySessions.length > 0 && (
-                    <div className="sm:hidden w-full space-y-1 mt-0.5">
-                      {daySessions.slice(0, 2).map((s) => {
-                        const kg = kindergartensMap[s.kindergartenId];
-                        const theme = getActivityTypeTheme(kg?.type);
-                        return (
-                          <div
-                            key={s.id}
-                            className={`text-[10px] leading-[1.2] font-bold px-1 py-0.5 rounded border whitespace-normal break-words text-right ${theme.surface} ${theme.border} text-[#111C16]`}
-                          >
-                            {kg?.name || 'גן'}
+                        {/* Mobile place-name chips with multi-line wrapping */}
+                        {placeSummaries.length > 0 && (
+                          <div className="sm:hidden w-full space-y-1 mt-0.5">
+                            {placeSummaries.slice(0, 2).map((place) => {
+                              const kg = kindergartensMap[place.kindergartenId];
+                              const theme = getActivityTypeTheme(kg?.type);
+                              const firstAnimalId = place.sessions.find(
+                                (s) => s.animalsBrought.length > 0
+                              )?.animalsBrought[0];
+                              return (
+                                <div
+                                  key={place.kindergartenId}
+                                  className={`text-[10px] leading-[1.2] font-bold px-1 py-0.5 rounded border whitespace-normal break-words text-right ${theme.surface} ${theme.border} text-[#111C16]`}
+                                >
+                                  <span>{place.label}</span>
+                                  {firstAnimalId && animalsMap[firstAnimalId]?.name && (
+                                    <span className={`font-semibold ${theme.text}`}>
+                                      {' · '}
+                                      {animalsMap[firstAnimalId].name}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                            {placeSummaries.length > 2 && (
+                              <div className="text-[9px] font-bold text-[#0F764A] text-center leading-tight">
+                                +{placeSummaries.length - 2} נוספים
+                              </div>
+                            )}
                           </div>
-                        );
-                      })}
-                      {daySessions.length > 2 && (
-                        <div className="text-[9px] font-bold text-[#0F764A] text-center leading-tight">
-                          +{daySessions.length - 2} נוספים
-                        </div>
-                      )}
-                    </div>
-                  )}
+                        )}
+                      </>
+                    );
+                  })()}
                 </button>
               );
             })}
@@ -412,12 +460,16 @@ export function MonthlyCalendarView({
               selectedDaySessions.map((session) => {
                 const kg = kindergartensMap[session.kindergartenId];
                 const theme = getActivityTypeTheme(kg?.type);
+                const sessionGroup = getSessionGroup(session, kg);
+                const displayLabel = getSessionDisplayLabel(session, kg);
                 const history = getKindergartenAnimalHistory(
                   session.kindergartenId,
                   sessions,
                   animalsMap,
                   session.date,
-                  session.id
+                  session.id,
+                  sessionGroup?.id,
+                  kg
                 );
 
                 const chosenAnimals = session.animalsBrought
@@ -459,8 +511,51 @@ export function MonthlyCalendarView({
                         </div>
 
                         <h3 className="font-display text-base font-bold text-[#111C16] truncate">
-                          {kg?.name || 'מקום לא ידוע'}
+                          {displayLabel}
                         </h3>
+
+                        {(() => {
+                          const breakdown = getSessionGroupsBreakdown(session, kg);
+                          const missing = getMissingGroupsInfo(session, sessions, kg);
+                          return (
+                            <>
+                              {breakdown.length > 1 ? (
+                                <ul className="text-[11px] text-[#3F4D44] space-y-0.5 pr-1">
+                                  {breakdown.map((b, bIdx) => (
+                                    <li
+                                      key={`${b.group.id}-${bIdx}`}
+                                      className="flex items-center justify-between gap-2"
+                                    >
+                                      <span className="truncate">
+                                        {bIdx + 1}. {b.group.name}
+                                      </span>
+                                      <span className="tabular-nums font-bold text-[#0F764A] shrink-0">
+                                        {formatShekels(b.price)}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                missing && (
+                                  <div className="p-2 rounded-lg bg-[#FFFBEB] border border-[#FCD34D] text-[11px] text-[#78350F] space-y-1.5">
+                                    <div className="font-semibold">
+                                      נבחרה {missing.selectedCount} מתוך {missing.allGroups.length} קבוצות ({breakdown[0]?.group.name})
+                                    </div>
+                                    {onIncludeAllGroups && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onIncludeAllGroups(session)}
+                                        className="w-full min-h-[34px] px-2.5 py-1 rounded-md bg-[#0F764A] hover:bg-[#0B5A38] text-white font-bold cursor-pointer transition-colors"
+                                      >
+                                        כלול את כל {missing.allGroups.length} הקבוצות ({formatShekels(missing.allGroupsSum)})
+                                      </button>
+                                    )}
+                                  </div>
+                                )
+                              )}
+                            </>
+                          );
+                        })()}
 
                         {kg?.phone && (
                           <a
@@ -500,30 +595,52 @@ export function MonthlyCalendarView({
                       </div>
                     </div>
 
-                    {/* Animal History Warning / Reminder */}
-                    {history.lastVisit && (
+                    {/* Animal History Warning / Chronological List (oldest first) */}
+                    {history.broughtEntries.length > 0 && (
                       <div
-                        className={`px-3 py-2 rounded-xl border text-xs flex items-start gap-2 ${
+                        className={`px-3 py-2.5 rounded-xl border text-xs space-y-1.5 ${
                           repeatedFromLastVisit
                             ? 'bg-[#FEF3C7] border-[#D97706] text-[#78350F]'
                             : 'bg-[#FFFBEB] border-[#FCD34D] text-[#78350F]'
                         }`}
                       >
-                        <AlertTriangle
-                          className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5"
-                          aria-hidden="true"
-                        />
-                        <div>
-                          <span className="font-bold">
-                            בביקור הקודם ({formatShortDateDDMM(history.lastVisit.date)}) הבאת:{' '}
-                            {history.lastVisit.animalNames.join(', ')}
-                          </span>
-                          {repeatedFromLastVisit && (
-                            <span className="block mt-0.5 font-semibold">
-                              שימי לב: נבחרה חיה שכבר הובאה לגן זה בפעילות הקודמת.
-                            </span>
-                          )}
+                        <div className="flex items-center gap-1.5 font-bold">
+                          <AlertTriangle
+                            className="w-4 h-4 text-[#B45309] shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>חיות שכבר הובאו:</span>
                         </div>
+                        <ul className="divide-y divide-[#D97706]/20 rounded-lg border border-[#D97706]/25 bg-white/80 overflow-hidden">
+                          {history.broughtEntries.map((entry, idx) => (
+                            <li
+                              key={`${entry.activityId}-${entry.animalId}-${idx}`}
+                              className={`px-2.5 py-1 flex items-center gap-1.5 leading-snug ${
+                                entry.isLastVisit ? 'bg-[#FEF3C7]/70 font-bold' : ''
+                              }`}
+                            >
+                              <span className="tabular-nums font-bold text-[#78350F] shrink-0">
+                                {formatShortDateDDMM(entry.date)}
+                              </span>
+                              <span aria-hidden="true" className="text-[#92400E]">
+                                -
+                              </span>
+                              <span className="text-[#111C16] font-semibold">
+                                {entry.name}
+                              </span>
+                              {entry.isLastVisit && (
+                                <span className="text-[10px] font-bold text-[#B45309]">
+                                  (אחרונה)
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                        {repeatedFromLastVisit && (
+                          <span className="block pt-0.5 font-semibold">
+                            שימי לב: נבחרה חיה שכבר הובאה למסגרת זו בפעילות הקודמת.
+                          </span>
+                        )}
                       </div>
                     )}
 
@@ -714,6 +831,86 @@ export function MonthlyCalendarView({
               </div>
             </div>
           </div>
+
+          {/* Per-Kindergarten & Separate Group Pricing Breakdown */}
+          {monthlyKgSummaries.length > 0 && (
+            <div className="pt-2 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-base font-bold text-[#111C16]">
+                  סיכום לפי גנים וקבוצות (מתומחר בנפרד לכל קבוצה)
+                </h3>
+                <span className="text-xs text-[#3F4D44]">
+                  קבוצות מוצגות בתוך יחידת הגן עם סיכום נפרד לכל קבוצה
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {monthlyKgSummaries.map((kgSum) => {
+                  const theme = getActivityTypeTheme(kgSum.kindergartenType);
+                  return (
+                    <div
+                      key={kgSum.kindergartenId}
+                      className={`rounded-xl border p-3.5 space-y-2.5 ${theme.surface} ${theme.border}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className={`text-[11px] font-bold ${theme.text}`}>
+                            {kgSum.kindergartenType}
+                            {kgSum.groups.length > 1
+                              ? ` · ${formatHebrewGroupsCount(kgSum.groups.length)}`
+                              : kgSum.hasMultipleGroups
+                              ? ` · ${formatHebrewGroupsCount(kgSum.groups.length)}`
+                              : ''}
+                          </div>
+                          <div className="font-display text-base font-bold text-[#111C16]">
+                            {kgSum.kindergartenName}
+                          </div>
+                        </div>
+                        <div className="text-left shrink-0 tabular-nums">
+                          <div className="text-[11px] text-[#3F4D44]">סה״כ לגן</div>
+                          <div className="font-display text-base font-bold text-[#064E3B]">
+                            {formatShekels(kgSum.totalEarnings)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="rounded-lg border border-black/10 bg-white overflow-hidden divide-y divide-[#E2E8E3]">
+                        {kgSum.groups.map((grp, idx) => (
+                          <div
+                            key={grp.groupKey}
+                            className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="flex items-start gap-2 min-w-0">
+                              <span className="w-5 h-5 rounded-md bg-[#F4F7F2] border border-[#CBD5CE] text-[#0F764A] text-[11px] font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
+                                {idx + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="font-bold text-[#111C16]">
+                                  {grp.groupName}
+                                </div>
+                                <div className="text-[11px] text-[#3F4D44] tabular-nums">
+                                  {grp.sessionsCount} פעילויות · בוצע: {formatShekels(grp.actualEarnings)} · מתוכנן: {formatShekels(grp.plannedEarnings)}
+                                </div>
+                              </div>
+                            </div>
+                            <span className="font-bold text-[#0F764A] tabular-nums shrink-0">
+                              {formatShekels(grp.totalEarnings)}
+                            </span>
+                          </div>
+                        ))}
+                        <div className="px-3 py-2 bg-[#ECFDF5] flex items-center justify-between gap-2 text-xs font-bold text-[#064E3B]">
+                          <span>סה״כ לכל הקבוצות בגן:</span>
+                          <span className="tabular-nums text-sm">
+                            {formatShekels(kgSum.totalEarnings)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </section>
     </div>

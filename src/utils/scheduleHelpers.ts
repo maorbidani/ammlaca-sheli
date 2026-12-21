@@ -2,9 +2,14 @@ import {
   ActivitySession,
   Animal,
   AnimalVisitRecord,
+  BroughtAnimalEntry,
+  BroughtAnimalSummary,
   BusinessProfile,
   Kindergarten,
   KindergartenAnimalHistory,
+  KindergartenGroup,
+  MonthlyGroupEarnings,
+  MonthlyKindergartenSummary,
   MonthlySummaryStats,
   MonthSyncCandidate,
 } from '../types';
@@ -171,18 +176,287 @@ export function formatDurationHebrew(minutes: number): string {
 }
 
 /**
- * Computes the animal history for a given kindergarten strictly BEFORE (or up to) targetDate.
+ * Returns the effective list of groups/classes for a kindergarten.
+ * If no custom groups are defined yet, defaults to a single group named after the kindergarten itself.
+ */
+export function getEffectiveGroups(
+  kindergarten?: Kindergarten | null
+): KindergartenGroup[] {
+  if (!kindergarten) return [];
+  if (Array.isArray(kindergarten.groups) && kindergarten.groups.length > 0) {
+    return kindergarten.groups;
+  }
+  return [
+    {
+      id: 'default',
+      name: kindergarten.name,
+      price:
+        typeof kindergarten.defaultPrice === 'number' &&
+        Number.isFinite(kindergarten.defaultPrice) &&
+        kindergarten.defaultPrice >= 0
+          ? kindergarten.defaultPrice
+          : 0,
+    },
+  ];
+}
+
+/**
+ * Formats a Hebrew group count label cleanly (e.g., 1 -> "קבוצה אחת", 2 -> "2 קבוצות", 3 -> "3 קבוצות").
+ */
+export function formatHebrewGroupsCount(count: number): string {
+  if (count <= 1) return 'קבוצה אחת';
+  return `${count} קבוצות`;
+}
+
+/**
+ * Returns ALL KindergartenGroup entries associated with a session.
+ * Backwards-compatible with legacy single-group sessions (groupId/groupName).
+ */
+export function getSessionGroups(
+  session: Pick<ActivitySession, 'groupId' | 'groupName' | 'groupIds' | 'groupNames'>,
+  kindergarten?: Kindergarten | null
+): KindergartenGroup[] {
+  if (!kindergarten) return [];
+  const effective = getEffectiveGroups(kindergarten);
+  if (effective.length === 0) return [];
+
+  if (Array.isArray(session.groupIds) && session.groupIds.length > 0) {
+    const uniqueIds = Array.from(new Set(session.groupIds));
+    const resolved: KindergartenGroup[] = [];
+    uniqueIds.forEach((gid, idx) => {
+      const matched = effective.find((g) => g.id === gid);
+      if (matched) {
+        resolved.push(matched);
+      } else if (session.groupNames?.[idx]) {
+        const byName = effective.find((g) => g.name === session.groupNames![idx]);
+        resolved.push(
+          byName || {
+            id: gid,
+            name: session.groupNames![idx],
+            price: typeof kindergarten.defaultPrice === 'number' ? kindergarten.defaultPrice : 0,
+          }
+        );
+      }
+    });
+    if (resolved.length > 0) return resolved;
+  }
+
+  if (session.groupId) {
+    const found = effective.find((g) => g.id === session.groupId);
+    if (found) return [found];
+  }
+  if (session.groupName) {
+    const foundByName = effective.find((g) => g.name === session.groupName);
+    if (foundByName) return [foundByName];
+  }
+  return [effective[0]];
+}
+
+export function getSessionGroup(
+  session: Pick<ActivitySession, 'groupId' | 'groupName' | 'groupIds' | 'groupNames'>,
+  kindergarten?: Kindergarten | null
+): KindergartenGroup | null {
+  const groups = getSessionGroups(session, kindergarten);
+  return groups[0] || null;
+}
+
+/**
+ * Splits a session's total price across its included groups accurately so the group breakdown
+ * always sums exactly to getSessionPrice(session, kindergarten).
+ */
+export function getSessionGroupsBreakdown(
+  session: Pick<ActivitySession, 'price' | 'groupId' | 'groupName' | 'groupIds' | 'groupNames'>,
+  kindergarten?: Kindergarten | null
+): { group: KindergartenGroup; price: number }[] {
+  const groups = getSessionGroups(session, kindergarten);
+  if (groups.length === 0) return [];
+  const totalPrice = getSessionPrice(session, kindergarten);
+  if (groups.length === 1) {
+    return [{ group: groups[0], price: totalPrice }];
+  }
+
+  const baseSum = groups.reduce(
+    (sum, g) => sum + (Number.isFinite(g.price) && g.price >= 0 ? g.price : 0),
+    0
+  );
+
+  // When session price matches the sum of group prices (common case), return exact per-group prices.
+  if (Math.abs(totalPrice - baseSum) < 0.01) {
+    return groups.map((group) => ({ group, price: Math.max(0, group.price || 0) }));
+  }
+
+  // Otherwise distribute proportionally (or evenly if baseSum is 0) so the total always reconciles.
+  let remaining = Math.round(totalPrice);
+  return groups.map((group, idx) => {
+    if (idx === groups.length - 1) {
+      return { group, price: Math.max(0, remaining) };
+    }
+    const share =
+      baseSum > 0
+        ? Math.round((totalPrice * Math.max(0, group.price || 0)) / baseSum)
+        : Math.round(totalPrice / groups.length);
+    remaining -= share;
+    return { group, price: Math.max(0, share) };
+  });
+}
+
+/**
+ * Returns the clean Hebrew display label for a session.
+ * Always derives the primary name from kindergarten.name (never from group 1's custom name).
+ * - Multi-group session: "גן חני (3 קבוצות)"
+ * - Single-group session: "גן חני"
+ */
+export function getSessionDisplayLabel(
+  session: Pick<ActivitySession, 'groupId' | 'groupName' | 'groupIds' | 'groupNames'>,
+  kindergarten?: Kindergarten | null
+): string {
+  if (!kindergarten) return session.groupName || 'מקום לא ידוע';
+  const sessionGroups = getSessionGroups(session, kindergarten);
+
+  if (sessionGroups.length > 1) {
+    return `${kindergarten.name} (${sessionGroups.length} קבוצות)`;
+  }
+
+  return kindergarten.name;
+}
+
+export interface MissingGroupsInfo {
+  allGroups: KindergartenGroup[];
+  allGroupsSum: number;
+  selectedCount: number;
+  missingCount: number;
+}
+
+/**
+ * Detects when a multi-group kindergarten has only ONE active session on a given day,
+ * yet that session only covers a subset of the kindergarten's defined groups.
+ * Returns null when the kindergarten has <= 1 group, all groups are already included,
+ * or the day is intentionally split into multiple separate sessions for that kindergarten.
+ */
+export function getMissingGroupsInfo(
+  session: ActivitySession,
+  allSessions: ActivitySession[],
+  kindergarten?: Kindergarten | null
+): MissingGroupsInfo | null {
+  if (!kindergarten || !Array.isArray(kindergarten.groups) || kindergarten.groups.length <= 1) {
+    return null;
+  }
+  if (session.status === 'בוטל') return null;
+
+  const sameDaySameKgActive = allSessions.filter(
+    (s) =>
+      s.date === session.date &&
+      s.kindergartenId === session.kindergartenId &&
+      s.status !== 'בוטל'
+  );
+  if (sameDaySameKgActive.length > 1) return null;
+
+  const allGroups = getEffectiveGroups(kindergarten);
+  const selectedGroups = getSessionGroups(session, kindergarten);
+  if (selectedGroups.length >= allGroups.length) return null;
+
+  const allGroupsSum = allGroups.reduce(
+    (sum, g) => sum + (Number.isFinite(g.price) && g.price >= 0 ? g.price : 0),
+    0
+  );
+
+  return {
+    allGroups,
+    allGroupsSum,
+    selectedCount: selectedGroups.length,
+    missingCount: allGroups.length - selectedGroups.length,
+  };
+}
+
+export interface DailyPlaceSummary {
+  kindergartenId: string;
+  label: string;
+  groupCount: number;
+  sessions: ActivitySession[];
+  firstSession: ActivitySession;
+  totalPrice: number;
+}
+
+/**
+ * Summarizes same-day sessions by kindergarten so that if a kindergarten has multiple groups
+ * on the same day (either inside one multi-group session OR across multiple separate sessions),
+ * calendar/weekly/daily headers show e.g. "גן תמר (2 קבוצות)" cleanly.
+ */
+export function buildDailyPlaceSummaries(
+  daySessions: ActivitySession[],
+  kindergartensMap: Record<string, Kindergarten>
+): DailyPlaceSummary[] {
+  const ordered = sortSessionsByTime(daySessions.filter((s) => s.status !== 'בוטל'));
+  const byKg = new Map<
+    string,
+    {
+      sessions: ActivitySession[];
+      distinctGroupKeys: Set<string>;
+      totalPrice: number;
+    }
+  >();
+
+  for (const s of ordered) {
+    const kg = kindergartensMap[s.kindergartenId];
+    let bucket = byKg.get(s.kindergartenId);
+    if (!bucket) {
+      bucket = {
+        sessions: [],
+        distinctGroupKeys: new Set<string>(),
+        totalPrice: 0,
+      };
+      byKg.set(s.kindergartenId, bucket);
+    }
+    bucket.sessions.push(s);
+    bucket.totalPrice += getSessionPrice(s, kg);
+
+    const groups = getSessionGroups(s, kg);
+    if (groups.length > 0) {
+      for (const g of groups) {
+        bucket.distinctGroupKeys.add(`${g.id}::${g.name}`);
+      }
+    } else {
+      bucket.distinctGroupKeys.add(s.id);
+    }
+  }
+
+  return Array.from(byKg.entries()).map(([kindergartenId, bucket]) => {
+    const kg = kindergartensMap[kindergartenId];
+    const groupCount = Math.max(bucket.distinctGroupKeys.size, bucket.sessions.length);
+    const label =
+      kg && groupCount > 1
+        ? `${kg.name} (${groupCount} קבוצות)`
+        : getSessionDisplayLabel(bucket.sessions[0], kg);
+
+    return {
+      kindergartenId,
+      label,
+      groupCount,
+      sessions: bucket.sessions,
+      firstSession: bucket.sessions[0],
+      totalPrice: bucket.totalPrice,
+    };
+  });
+}
+
+/**
+ * Computes the animal history for a given kindergarten (optionally scoped to a specific group)
+ * strictly BEFORE (or up to) targetDate.
  * Excludes cancelled sessions and the currently edited session ID.
- * If a past session doesn't yet have animals logged, we still keep searching earlier sessions that DO have animals logged
- * so "lastVisit" accurately surfaces the last animal brought!
+ * Returns both the last visit AND the full deduplicated list of all animals already brought.
  */
 export function getKindergartenAnimalHistory(
   kindergartenId: string,
   allSessions: ActivitySession[],
   animalsMap: Record<string, Animal>,
   targetDate?: string,
-  excludeActivityId?: string
+  excludeActivityId?: string,
+  groupId?: string,
+  kindergarten?: Kindergarten | null
 ): KindergartenAnimalHistory {
+  const effectiveGroups = kindergarten ? getEffectiveGroups(kindergarten) : [];
+  const defaultGroupId = effectiveGroups[0]?.id || 'default';
+
   const matching = allSessions
     .filter((s) => {
       if (s.kindergartenId !== kindergartenId) return false;
@@ -190,6 +464,15 @@ export function getKindergartenAnimalHistory(
       if (s.status === 'בוטל') return false;
       if (s.animalsBrought.length === 0) return false;
       if (targetDate && s.date > targetDate) return false;
+      if (groupId) {
+        if (Array.isArray(s.groupIds) && s.groupIds.length > 0) {
+          if (!s.groupIds.includes(groupId)) return false;
+        } else if (s.groupId) {
+          if (s.groupId !== groupId) return false;
+        } else if (groupId !== defaultGroupId && groupId !== 'default') {
+          return false;
+        }
+      }
       return true;
     })
     .sort((a, b) => {
@@ -197,38 +480,89 @@ export function getKindergartenAnimalHistory(
       return b.startTime.localeCompare(a.startTime);
     });
 
-  // If targetDate is provided, filter out sessions on the exact same date that start AFTER or equal if needed,
-  // or keep sessions strictly before targetDate as primary prior history.
   const strictlyPrior = targetDate
     ? matching.filter((s) => s.date < targetDate)
     : matching;
 
   const historyList = strictlyPrior.length > 0 ? strictlyPrior : matching;
 
-  const recentVisits: AnimalVisitRecord[] = historyList.map((s) => ({
-    activityId: s.id,
-    date: s.date,
-    startTime: s.startTime,
-    animalIds: s.animalsBrought,
-    animalNames: s.animalsBrought.map((id) => animalsMap[id]?.name || 'חיה'),
-    status: s.status,
-  }));
+  const recentVisits: AnimalVisitRecord[] = historyList.map((s) => {
+    const sessionGroups = kindergarten ? getSessionGroups(s, kindergarten) : [];
+    const groupLabel =
+      sessionGroups.length > 1
+        ? `${sessionGroups.length} קבוצות`
+        : s.groupName ||
+          (s.groupId
+            ? effectiveGroups.find((g) => g.id === s.groupId)?.name
+            : undefined);
+    return {
+      activityId: s.id,
+      date: s.date,
+      startTime: s.startTime,
+      groupId: s.groupId,
+      groupName: groupLabel,
+      animalIds: s.animalsBrought,
+      animalNames: s.animalsBrought.map((id) => animalsMap[id]?.name || 'חיה'),
+      status: s.status,
+    };
+  });
 
+  const lastVisit = recentVisits[0] || null;
+  const lastVisitId = lastVisit?.activityId;
+
+  // Build chronological list (oldest first -> newest last)
+  const chronologicalVisits = [...recentVisits].reverse();
+  const broughtEntries: BroughtAnimalEntry[] = [];
   const lastBroughtDateByAnimal: Record<string, string> = {};
   const visitCountByAnimal: Record<string, number> = {};
+  const broughtMap = new Map<string, BroughtAnimalSummary>();
 
-  for (const visit of recentVisits) {
-    for (const aniId of visit.animalIds) {
-      if (!lastBroughtDateByAnimal[aniId]) {
-        lastBroughtDateByAnimal[aniId] = visit.date;
-      }
+  for (const visit of chronologicalVisits) {
+    visit.animalIds.forEach((aniId, idx) => {
+      const name = visit.animalNames[idx] || animalsMap[aniId]?.name || 'חיה';
+      broughtEntries.push({
+        activityId: visit.activityId,
+        animalId: aniId,
+        name,
+        date: visit.date,
+        startTime: visit.startTime,
+        groupId: visit.groupId,
+        groupName: visit.groupName,
+        isLastVisit: visit.activityId === lastVisitId,
+      });
+
+      lastBroughtDateByAnimal[aniId] = visit.date;
       visitCountByAnimal[aniId] = (visitCountByAnimal[aniId] || 0) + 1;
-    }
+
+      const existing = broughtMap.get(aniId);
+      if (existing) {
+        existing.count += 1;
+        existing.lastDate = visit.date;
+        if (!existing.dates.includes(visit.date)) {
+          existing.dates.push(visit.date);
+        }
+        if (!existing.sessionIds.includes(visit.activityId)) {
+          existing.sessionIds.push(visit.activityId);
+        }
+      } else {
+        broughtMap.set(aniId, {
+          animalId: aniId,
+          name,
+          count: 1,
+          firstDate: visit.date,
+          lastDate: visit.date,
+          dates: [visit.date],
+          sessionIds: [visit.activityId],
+        });
+      }
+    });
   }
 
   return {
-    lastVisit: recentVisits[0] || null,
+    lastVisit,
     recentVisits,
+    broughtEntries,
+    broughtAnimals: Array.from(broughtMap.values()),
     lastBroughtDateByAnimal,
     visitCountByAnimal,
   };
@@ -325,12 +659,15 @@ export function buildMonthSyncCandidates(
       const kg = kindergartensMap[src.kindergartenId];
       if (!kg) continue;
 
-      // Compute history up to the target date (including source month sessions!)
+      const matchedGroup = getSessionGroup(src, kg);
       const history = getKindergartenAnimalHistory(
         src.kindergartenId,
         allSessions,
         animalsMap,
-        targetIso
+        targetIso,
+        undefined,
+        matchedGroup?.id,
+        kg
       );
 
       candidates.push({
@@ -341,6 +678,10 @@ export function buildMonthSyncCandidates(
         kindergartenId: kg.id,
         kindergartenName: kg.name,
         kindergartenType: kg.type,
+        groupId: src.groupId || (matchedGroup && matchedGroup.id !== 'default' ? matchedGroup.id : undefined),
+        groupName: src.groupName || (matchedGroup && matchedGroup.name !== kg.name ? matchedGroup.name : undefined),
+        groupIds: src.groupIds && src.groupIds.length > 0 ? [...src.groupIds] : undefined,
+        groupNames: src.groupNames && src.groupNames.length > 0 ? [...src.groupNames] : undefined,
         previousAnimalNames: history.lastVisit?.animalNames || [],
         lastVisitDate: history.lastVisit?.date || null,
         price: getSessionPrice(src, kg) || undefined,
@@ -353,11 +694,32 @@ export function buildMonthSyncCandidates(
 }
 
 export function getSessionPrice(
-  session: Pick<ActivitySession, 'price'>,
-  kindergarten?: Pick<Kindergarten, 'defaultPrice'> | null
+  session: Pick<ActivitySession, 'price' | 'groupId' | 'groupName' | 'groupIds' | 'groupNames'>,
+  kindergarten?: Pick<Kindergarten, 'defaultPrice' | 'groups' | 'name'> | null
 ): number {
   if (typeof session.price === 'number' && Number.isFinite(session.price) && session.price >= 0) {
     return session.price;
+  }
+  if (kindergarten && Array.isArray(kindergarten.groups) && kindergarten.groups.length > 0) {
+    if (Array.isArray(session.groupIds) && session.groupIds.length > 0) {
+      const uniqueIds = Array.from(new Set(session.groupIds));
+      const matchedSum = uniqueIds.reduce((sum, gid) => {
+        const grp = kindergarten.groups!.find((g) => g.id === gid);
+        return sum + (grp && Number.isFinite(grp.price) && grp.price >= 0 ? grp.price : 0);
+      }, 0);
+      return matchedSum;
+    }
+    const byId = session.groupId
+      ? kindergarten.groups.find((g) => g.id === session.groupId)
+      : undefined;
+    const byName =
+      !byId && session.groupName
+        ? kindergarten.groups.find((g) => g.name === session.groupName)
+        : undefined;
+    const matched = byId || byName;
+    if (matched && typeof matched.price === 'number' && Number.isFinite(matched.price) && matched.price >= 0) {
+      return matched.price;
+    }
   }
   if (
     kindergarten &&
@@ -476,13 +838,98 @@ export function computeMonthlySummaryStats(
   };
 }
 
+/**
+ * Groups monthly sessions by kindergarten, keeping each group/class priced and totaled separately inside its kindergarten unit.
+ */
+export function computeMonthlyKindergartenSummaries(
+  sessions: ActivitySession[],
+  kindergartensMap: Record<string, Kindergarten>,
+  yearMonth: string
+): MonthlyKindergartenSummary[] {
+  const monthSessions = sessions.filter(
+    (s) => getYearMonth(s.date) === yearMonth && s.status !== 'בוטל'
+  );
+
+  const byKg = new Map<
+    string,
+    {
+      kg: Kindergarten;
+      groupsMap: Map<string, MonthlyGroupEarnings>;
+    }
+  >();
+
+  for (const s of monthSessions) {
+    const kg = kindergartensMap[s.kindergartenId];
+    if (!kg) continue;
+
+    let entry = byKg.get(kg.id);
+    if (!entry) {
+      entry = { kg, groupsMap: new Map() };
+      byKg.set(kg.id, entry);
+    }
+
+    const breakdown = getSessionGroupsBreakdown(s, kg);
+    for (const { group: matchedGroup, price } of breakdown) {
+      const groupId = matchedGroup.id || 'default';
+      const groupName = matchedGroup.name?.trim() || kg.name;
+      const groupKey = `${groupId}::${groupName}`;
+
+      let groupStats = entry.groupsMap.get(groupKey);
+      if (!groupStats) {
+        groupStats = {
+          groupKey,
+          groupId: groupId !== 'default' ? groupId : undefined,
+          groupName,
+          sessionsCount: 0,
+          completedCount: 0,
+          plannedCount: 0,
+          actualEarnings: 0,
+          plannedEarnings: 0,
+          totalEarnings: 0,
+        };
+        entry.groupsMap.set(groupKey, groupStats);
+      }
+
+      groupStats.sessionsCount += 1;
+      groupStats.totalEarnings += price;
+      if (s.status === 'בוצע') {
+        groupStats.completedCount += 1;
+        groupStats.actualEarnings += price;
+      } else {
+        groupStats.plannedCount += 1;
+        groupStats.plannedEarnings += price;
+      }
+    }
+  }
+
+  return Array.from(byKg.values())
+    .map(({ kg, groupsMap }) => {
+      const groups = Array.from(groupsMap.values());
+      const definedGroupsCount = kg.groups?.length || 0;
+      const kgSessionsCount = monthSessions.filter((s) => s.kindergartenId === kg.id).length;
+      return {
+        kindergartenId: kg.id,
+        kindergartenName: kg.name,
+        kindergartenType: kg.type,
+        totalSessions: kgSessionsCount,
+        actualEarnings: groups.reduce((sum, g) => sum + g.actualEarnings, 0),
+        plannedEarnings: groups.reduce((sum, g) => sum + g.plannedEarnings, 0),
+        totalEarnings: groups.reduce((sum, g) => sum + g.totalEarnings, 0),
+        hasMultipleGroups: groups.length > 1 || definedGroupsCount > 1,
+        groups,
+      };
+    })
+    .sort((a, b) => b.totalEarnings - a.totalEarnings);
+}
+
 export function buildMonthlySummaryText(
   yearMonth: string,
   stats: MonthlySummaryStats,
-  profile: BusinessProfile
+  profile: BusinessProfile,
+  kgSummaries: MonthlyKindergartenSummary[] = []
 ): string {
   const monthTitle = formatHebrewMonthTitle(yearMonth);
-  return [
+  const lines = [
     `📊 *סיכום חודשי — ${profile.businessName}*`,
     `🗓️ חודש: ${monthTitle}`,
     ``,
@@ -491,12 +938,35 @@ export function buildMonthlySummaryText(
     `• חוגים: ${stats.classesCount} פעילויות · כלל רווחים: ${formatShekels(stats.totalByGroup.classes)} (בוצע: ${formatShekels(stats.categories.classes.actualEarnings)})`,
     `• ימי הולדת: ${stats.birthdaysCount} אירועים · כלל רווחים: ${formatShekels(stats.totalByGroup.birthdays)} (בוצע: ${formatShekels(stats.categories.birthdays.actualEarnings)})`,
     `• סה״כ פעילויות בחודש: ${stats.totalActive} (בוצעו: ${stats.completedCount} · מתוכננות: ${stats.plannedCount})`,
+  ];
+
+  if (kgSummaries.length > 0) {
+    lines.push(``, `🏫 *פירוט לפי גנים וקבוצות:*`);
+    for (const kg of kgSummaries) {
+      if (kg.hasMultipleGroups) {
+        lines.push(`• ${kg.kindergartenName} (סה״כ: ${formatShekels(kg.totalEarnings)}):`);
+        for (const g of kg.groups) {
+          lines.push(
+            `   - ${g.groupName}: ${g.sessionsCount} פעילויות · ${formatShekels(g.totalEarnings)} (בוצע: ${formatShekels(g.actualEarnings)})`
+          );
+        }
+      } else {
+        lines.push(
+          `• ${kg.kindergartenName}: ${kg.totalSessions} פעילויות · ${formatShekels(kg.totalEarnings)}`
+        );
+      }
+    }
+  }
+
+  lines.push(
     ``,
     `💰 *סיכום כספי כולל:*`,
     `• הכנסה בפועל (בוצע): ${formatShekels(stats.earnedActual)}`,
     `• צפי מתוכנן (מתוכנן): ${formatShekels(stats.expectedPlanned)}`,
-    `• סה״כ כלל רווחי החודש: ${formatShekels(stats.totalProjected)}`,
-  ].join('\n');
+    `• סה״כ כלל רווחי החודש: ${formatShekels(stats.totalProjected)}`
+  );
+
+  return lines.join('\n');
 }
 
 /**
@@ -520,7 +990,8 @@ export function buildDailyReportText(
 
   const lines = activeSessions.map((s, idx) => {
     const kg = kindergartensMap[s.kindergartenId];
-    const kgName = kg ? `${kg.name} (${kg.type})` : 'מקום לא ידוע';
+    const displayLabel = getSessionDisplayLabel(s, kg);
+    const kgName = kg ? `${displayLabel} (${kg.type})` : 'מקום לא ידוע';
     const phone = kg?.phone ? `טלפון: ${kg.phone}` : 'ללא טלפון';
     const contact = kg?.contactName ? ` · איש קשר: ${kg.contactName}` : '';
     const animals =
@@ -531,9 +1002,14 @@ export function buildDailyReportText(
     const price = getSessionPrice(s, kg);
     dayTotalIncome += price;
     const priceText = price > 0 ? ` · ${formatShekels(price)}` : '';
+    const breakdown = getSessionGroupsBreakdown(s, kg);
+    const groupsLine =
+      breakdown.length > 1
+        ? `\n   קבוצות: ${breakdown.map((b) => `${b.group.name} (${formatShekels(b.price)})`).join(' · ')}`
+        : '';
     const noteLine = s.notes ? `\n   הערה: ${s.notes}` : '';
 
-    return `${idx + 1}. ⏰ *${s.startTime}–${s.endTime}* | *${kgName}*${priceText}\n   🐾 חיה: ${animals} (${statusLabel})\n   📞 ${phone}${contact}${noteLine}`;
+    return `${idx + 1}. ⏰ *${s.startTime}–${s.endTime}* | *${kgName}*${priceText}${groupsLine}\n   🐾 חיה: ${animals} (${statusLabel})\n   📞 ${phone}${contact}${noteLine}`;
   });
 
   const totalMinutes = activeSessions.reduce(

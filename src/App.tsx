@@ -13,8 +13,15 @@ import { WeeklyScheduleView } from './components/WeeklyScheduleView';
 import { WelcomeOnboardingModal } from './components/WelcomeOnboardingModal';
 import { useAppStorage } from './hooks/useAppStorage';
 import { useOnlineStatus } from './hooks/usePWAInstall';
-import { ActivitySession, Animal, AppTab, Kindergarten, MonthSyncCandidate } from './types';
-import { formatIsoDate, getYearMonth } from './utils/scheduleHelpers';
+import {
+  ActivitySession,
+  Animal,
+  AppTab,
+  Kindergarten,
+  KindergartenGroup,
+  MonthSyncCandidate,
+} from './types';
+import { formatIsoDate, getEffectiveGroups, getYearMonth } from './utils/scheduleHelpers';
 
 const ONBOARDING_KEY = 'geula_animals_onboarding_seen_v1';
 
@@ -154,6 +161,32 @@ export default function App() {
     );
   };
 
+  const handleIncludeAllGroups = (session: ActivitySession) => {
+    const kg = kindergartensMap[session.kindergartenId];
+    if (!kg) return;
+    const allGroups = getEffectiveGroups(kg);
+    if (allGroups.length <= 1) return;
+    const allSum = allGroups.reduce(
+      (sum, g) => sum + (Number.isFinite(g.price) && g.price >= 0 ? g.price : 0),
+      0
+    );
+    setSessions((prev) =>
+      prev.map((s) =>
+        s.id === session.id
+          ? {
+              ...s,
+              groupId: undefined,
+              groupName: `${kg.name} (${allGroups.length} קבוצות)`,
+              groupIds: allGroups.map((g) => g.id),
+              groupNames: allGroups.map((g) => g.name),
+              price: allSum,
+            }
+          : s
+      )
+    );
+    showToast(`עודכן לכל ${allGroups.length} הקבוצות ב${kg.name} (${allSum} ₪)`);
+  };
+
   const handleQuickUpdateAnimals = (sessionId: string, animalIds: string[]) => {
     setSessions((prev) =>
       prev.map((s) =>
@@ -187,6 +220,124 @@ export default function App() {
     showToast('המקום הוסר מהרשימה');
   };
 
+  const handleAddGroupToKindergarten = (
+    kindergartenId: string,
+    groupName: string,
+    groupPrice: number
+  ): KindergartenGroup | null => {
+    const kg = kindergartens.find((k) => k.id === kindergartenId);
+    if (!kg) return null;
+
+    const cleanName = groupName.trim();
+    const cleanPrice = Math.max(0, Number.isFinite(groupPrice) ? groupPrice : 0);
+    if (!cleanName) return null;
+
+    const newGroup: KindergartenGroup = {
+      id: makeId('grp'),
+      name: cleanName,
+      price: cleanPrice,
+    };
+
+    const hadCustomGroups = Array.isArray(kg.groups) && kg.groups.length > 0;
+    const defaultGroupId = !hadCustomGroups ? makeId('grp') : kg.groups![0].id;
+
+    const nextGroups: KindergartenGroup[] = hadCustomGroups
+      ? [...kg.groups!, newGroup]
+      : [
+          {
+            id: defaultGroupId,
+            name: kg.name,
+            price: typeof kg.defaultPrice === 'number' ? kg.defaultPrice : 0,
+          },
+          newGroup,
+        ];
+
+    setKindergartens((prev) =>
+      prev.map((k) =>
+        k.id === kindergartenId ? { ...k, groups: nextGroups } : k
+      )
+    );
+
+    if (!hadCustomGroups) {
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.kindergartenId === kindergartenId && !s.groupId
+            ? { ...s, groupId: defaultGroupId, groupName: kg.name }
+            : s
+        )
+      );
+    }
+
+    showToast(`נוספה קבוצה "${cleanName}" ל${kg.name}`);
+    return newGroup;
+  };
+
+  const handleRemoveAnimalFromHistory = (
+    kindergartenId: string,
+    animalId: string,
+    groupId?: string,
+    sessionId?: string
+  ) => {
+    const kg = kindergartensMap[kindergartenId];
+    const effectiveGroups = kg ? getEffectiveGroups(kg) : [];
+    const defaultGroupId = effectiveGroups[0]?.id || 'default';
+
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (sessionId) {
+          if (s.id !== sessionId) return s;
+          return {
+            ...s,
+            animalsBrought: s.animalsBrought.filter((id) => id !== animalId),
+          };
+        }
+        if (s.kindergartenId !== kindergartenId || s.status === 'בוטל') return s;
+        if (groupId) {
+          if (Array.isArray(s.groupIds) && s.groupIds.length > 0) {
+            if (!s.groupIds.includes(groupId)) return s;
+          } else if (s.groupId) {
+            if (s.groupId !== groupId) return s;
+          } else if (groupId !== defaultGroupId && groupId !== 'default') {
+            return s;
+          }
+        }
+        if (!s.animalsBrought.includes(animalId)) return s;
+        return {
+          ...s,
+          animalsBrought: s.animalsBrought.filter((id) => id !== animalId),
+        };
+      })
+    );
+    showToast('החיה הוסרה מרשימת החיות שהובאו');
+  };
+
+  const handleClearAnimalHistory = (
+    kindergartenId: string,
+    groupId?: string
+  ) => {
+    const kg = kindergartensMap[kindergartenId];
+    const effectiveGroups = kg ? getEffectiveGroups(kg) : [];
+    const defaultGroupId = effectiveGroups[0]?.id || 'default';
+
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.kindergartenId !== kindergartenId || s.status === 'בוטל') return s;
+        if (groupId) {
+          if (Array.isArray(s.groupIds) && s.groupIds.length > 0) {
+            if (!s.groupIds.includes(groupId)) return s;
+          } else if (s.groupId) {
+            if (s.groupId !== groupId) return s;
+          } else if (groupId !== defaultGroupId && groupId !== 'default') {
+            return s;
+          }
+        }
+        if (s.animalsBrought.length === 0) return s;
+        return { ...s, animalsBrought: [] };
+      })
+    );
+    showToast('רשימת החיות שהובאו נוקתה — אפשר להתחיל מחדש');
+  };
+
   const handleAddAnimal = (ani: Omit<Animal, 'id'>) => {
     setAnimals((prev) => [...prev, { ...ani, id: makeId('ani') }]);
     showToast(`החיה "${ani.name}" נוספה לרשימה`);
@@ -214,6 +365,10 @@ export default function App() {
       startTime: c.startTime,
       endTime: c.endTime,
       kindergartenId: c.kindergartenId,
+      groupId: c.groupId,
+      groupName: c.groupName,
+      groupIds: c.groupIds,
+      groupNames: c.groupNames,
       animalsBrought: [],
       status: 'מתוכנן',
       price: c.price,
@@ -261,6 +416,7 @@ export default function App() {
             onAddActivity={handleOpenAddActivity}
             onEditActivity={handleOpenEditActivity}
             onToggleStatus={handleToggleStatus}
+            onIncludeAllGroups={handleIncludeAllGroups}
             onOpenMonthSync={(sourceMonth, targetMonth) =>
               setMonthSyncState({ open: true, sourceMonth, targetMonth })
             }
@@ -280,6 +436,7 @@ export default function App() {
             onAddActivity={handleOpenAddActivity}
             onEditActivity={handleOpenEditActivity}
             onToggleStatus={handleToggleStatus}
+            onIncludeAllGroups={handleIncludeAllGroups}
             onOpenDailyView={(dateIso) => {
               handleSelectDate(dateIso);
               setActiveTab('daily');
@@ -300,7 +457,10 @@ export default function App() {
             onAddActivity={handleOpenAddActivity}
             onEditActivity={handleOpenEditActivity}
             onQuickUpdateAnimals={handleQuickUpdateAnimals}
+            onRemoveAnimalFromHistory={handleRemoveAnimalFromHistory}
+            onClearAnimalHistory={handleClearAnimalHistory}
             onToggleStatus={handleToggleStatus}
+            onIncludeAllGroups={handleIncludeAllGroups}
             onOpenDailyReport={(dateIso) => setReportModalDate(dateIso)}
           />
         )}
@@ -313,6 +473,9 @@ export default function App() {
             onAddKindergarten={handleAddKindergarten}
             onUpdateKindergarten={handleUpdateKindergarten}
             onDeleteKindergarten={handleDeleteKindergarten}
+            onAddGroupToKindergarten={handleAddGroupToKindergarten}
+            onRemoveAnimalFromHistory={handleRemoveAnimalFromHistory}
+            onClearAnimalHistory={handleClearAnimalHistory}
           />
         )}
 
@@ -362,6 +525,10 @@ export default function App() {
           onSave={handleSaveActivity}
           onDelete={handleDeleteActivity}
           onCreateQuickKindergarten={handleCreateQuickKindergarten}
+          onUpdateKindergarten={handleUpdateKindergarten}
+          onAddGroupToKindergarten={handleAddGroupToKindergarten}
+          onRemoveAnimalFromHistory={handleRemoveAnimalFromHistory}
+          onClearAnimalHistory={handleClearAnimalHistory}
         />
       )}
 

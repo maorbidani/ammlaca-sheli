@@ -123,7 +123,7 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
     await user.click(editButtons[0]);
 
     const dialog = screen.getByRole('dialog');
-    const rabbitOption = within(dialog).getByRole('button', { name: /ארנבת/i });
+    const rabbitOption = within(dialog).getByRole('button', { name: /^ארנבת/ });
     await user.click(rabbitOption);
 
     expect(
@@ -139,7 +139,7 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
     await user.click(screen.getByRole('button', { name: /פעילות חדשה/i }));
     const dialog = screen.getByRole('dialog');
 
-    const dateInput = within(dialog).getByLabelText(/תאריך/i);
+    const dateInput = within(dialog).getByLabelText(/^תאריך/i);
     fireEvent.change(dateInput, { target: { value: '2026-12-08' } });
 
     const startInput = within(dialog).getByLabelText(/שעת התחלה/i);
@@ -514,6 +514,267 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
     );
 
     expect(within(dialog).getByText(/יום הולדת שירה \(יום הולדת\)/i)).toBeInTheDocument();
+  });
+
+  it('allows adding a custom-named priced group inside a kindergarten, selecting it in ActivityModal, and seeing separate group totals in monthly summary', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Open Kindergartens tab, add a group to גן סמדר
+    await user.click(screen.getByRole('button', { name: 'גנים ולקוחות' }));
+    await user.click(screen.getByRole('button', { name: /הוסף קבוצה/i }));
+
+    const nameInput = screen.getByPlaceholderText(/גן תמר קבוצה א גיל 6/i);
+    await user.clear(nameInput);
+    await user.type(nameInput, 'גן סמדר קבוצה א גיל 6');
+    const priceInput = screen.getByPlaceholderText('מחיר ₪');
+    await user.clear(priceInput);
+    await user.type(priceInput, '180');
+    await user.click(screen.getByRole('button', { name: 'הוסף קבוצה' }));
+
+    // Both default group (גן סמדר) and the new group (180 ₪) should appear inside the kindergarten unit
+    expect(screen.getAllByText('גן סמדר קבוצה א גיל 6').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/180 ₪/).length).toBeGreaterThanOrEqual(1);
+
+    // Schedule a session for the new group in ActivityModal and verify price auto-fills to 180
+    await user.click(screen.getByRole('button', { name: 'לוח חודשי' }));
+    await user.click(screen.getByRole('button', { name: /פעילות חדשה/i }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /גן סמדר קבוצה א גיל 6/i })
+    );
+    expect(within(dialog).getByLabelText(/מחיר לפעילות/i)).toHaveValue(180);
+    await user.click(within(dialog).getByRole('button', { name: /הוסף ליומן/i }));
+
+    // Verify per-group monthly breakdown shows both groups separately under גן סמדר
+    const monthSummary = screen.getByRole('region', {
+      name: /סיכום סוף חודש וכספים/i,
+    });
+    expect(
+      within(monthSummary).getByText(/סיכום לפי גנים וקבוצות/i)
+    ).toBeInTheDocument();
+    expect(
+      within(monthSummary).getByText('גן סמדר קבוצה א גיל 6')
+    ).toBeInTheDocument();
+  });
+
+  it('allows removing a single animal unit or clearing all animals from the brought-animals history list', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'סדר יום' }));
+
+    // גן סמדר starts with ארנבת in its brought-animals history list
+    const removeRabbitBtn = screen.getByRole('button', {
+      name: /הסר את ארנבת מתאריך/i,
+    });
+    await user.click(removeRabbitBtn);
+
+    expect(
+      await screen.findByText('החיה הוסרה מרשימת החיות שהובאו')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /הסר את ארנבת מתאריך/i })
+    ).not.toBeInTheDocument();
+
+    // Open Kindergartens tab and verify "נקה הכל" works on a kindergarten with brought animals
+    await user.click(screen.getByRole('button', { name: 'גנים ולקוחות' }));
+    await user.click(screen.getAllByText('מעון הדס')[0]);
+    const clearAllBtn = screen.getByRole('button', { name: /נקה הכל/i });
+    await user.click(clearAllBtn);
+    await user.click(screen.getByRole('button', { name: 'אישור' }));
+
+    expect(
+      await screen.findByText('רשימת החיות שהובאו נוקתה — אפשר להתחיל מחדש')
+    ).toBeInTheDocument();
+  });
+
+  it('edits kindergarten name & groups with total sum inside ActivityModal and KindergartensView, and shows chronological DD/MM - animal rows', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Open ActivityModal -> edit selected kindergarten & add a second group -> check total sum
+    await user.click(screen.getByRole('button', { name: /פעילות חדשה/i }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /ערוך פרטי גן סמדר וקבוצותיו/i })
+    );
+
+    // Add group 2 inside edit form
+    await user.click(within(dialog).getByRole('button', { name: /הוסף קבוצה/i }));
+    const grp1Name = within(dialog).getByLabelText('שם קבוצה 1');
+    const grp1Price = within(dialog).getByLabelText('מחיר קבוצה 1');
+    const grp2Name = within(dialog).getByLabelText('שם קבוצה 2');
+    const grp2Price = within(dialog).getByLabelText('מחיר קבוצה 2');
+
+    await user.clear(grp1Name);
+    await user.type(grp1Name, 'קבוצה א בוגרים');
+    await user.clear(grp1Price);
+    await user.type(grp1Price, '180');
+    await user.clear(grp2Name);
+    await user.type(grp2Name, 'קבוצה ב צעירים');
+    await user.clear(grp2Price);
+    await user.type(grp2Price, '220');
+
+    expect(
+      within(dialog).getByText(/סה״כ מחיר לכל 2 הקבוצות:/i)
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/400 ₪/)).toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /שמור שינויי גן וקבוצות/i })
+    );
+    expect(within(dialog).getByText('קבוצה א בוגרים')).toBeInTheDocument();
+    expect(within(dialog).getByText('קבוצה ב צעירים')).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/400 ₪/).length).toBeGreaterThanOrEqual(1);
+    await user.click(within(dialog).getByRole('button', { name: 'ביטול' }));
+
+    // Check KindergartensView shows ordered groups table + total sum + "ערוך גן וקבוצות" button
+    await user.click(screen.getByRole('button', { name: 'גנים ולקוחות' }));
+    expect(
+      screen.getByRole('button', { name: /ערוך גן וקבוצות/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/סה״כ מחיר לכל 2 הקבוצות \(ביקור מלא\):/i)
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/400 ₪/).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('selects all 3 groups in ActivityModal to sum exact total (560 ₪), displays "(3 קבוצות)" across Monthly/Weekly/Daily views, and splits earnings per group', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Open ActivityModal -> edit גן סמדר to have 3 groups: 180, 180, 200 (= 560 ₪)
+    await user.click(screen.getByRole('button', { name: /פעילות חדשה/i }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /ערוך פרטי גן סמדר וקבוצותיו/i })
+    );
+    await user.click(within(dialog).getByRole('button', { name: /הוסף קבוצה/i }));
+    await user.click(within(dialog).getByRole('button', { name: /הוסף קבוצה/i }));
+
+    await user.clear(within(dialog).getByLabelText('שם קבוצה 1'));
+    await user.type(within(dialog).getByLabelText('שם קבוצה 1'), 'גיל שנה');
+    await user.clear(within(dialog).getByLabelText('מחיר קבוצה 1'));
+    await user.type(within(dialog).getByLabelText('מחיר קבוצה 1'), '180');
+
+    await user.clear(within(dialog).getByLabelText('שם קבוצה 2'));
+    await user.type(within(dialog).getByLabelText('שם קבוצה 2'), 'גיל שנתיים');
+    await user.clear(within(dialog).getByLabelText('מחיר קבוצה 2'));
+    await user.type(within(dialog).getByLabelText('מחיר קבוצה 2'), '180');
+
+    await user.clear(within(dialog).getByLabelText('שם קבוצה 3'));
+    await user.type(within(dialog).getByLabelText('שם קבוצה 3'), 'גיל 3');
+    await user.clear(within(dialog).getByLabelText('מחיר קבוצה 3'));
+    await user.type(within(dialog).getByLabelText('מחיר קבוצה 3'), '200');
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /שמור שינויי גן וקבוצות/i })
+    );
+
+    // All 3 groups are now automatically selected after adding them -> price input is 560
+    expect(within(dialog).getByLabelText(/מחיר לפעילות/i)).toHaveValue(560);
+    expect(
+      within(dialog).getByRole('button', { name: /נבחרו כל הקבוצות/i })
+    ).toBeInTheDocument();
+
+    // Set a clean date in current month (today) and save
+    await user.click(within(dialog).getByRole('button', { name: /הוסף ליומן/i }));
+
+    // Monthly view must display "גן סמדר (3 קבוצות)" and include 560 in summary breakdown
+    expect(screen.getAllByText(/גן סמדר \(3 קבוצות\)/).length).toBeGreaterThanOrEqual(1);
+    const monthSummary = screen.getByRole('region', {
+      name: /סיכום סוף חודש וכספים/i,
+    });
+    expect(within(monthSummary).getByText('גיל שנה')).toBeInTheDocument();
+    expect(within(monthSummary).getByText('גיל שנתיים')).toBeInTheDocument();
+    expect(within(monthSummary).getByText('גיל 3')).toBeInTheDocument();
+    expect(within(monthSummary).getByText(/3 קבוצות/)).toBeInTheDocument();
+
+    // Weekly view displays "גן סמדר (3 קבוצות)"
+    await user.click(screen.getAllByRole('button', { name: /תצוגה שבועית/i })[0]);
+    expect(screen.getAllByText(/גן סמדר \(3 קבוצות\)/).length).toBeGreaterThanOrEqual(1);
+
+    // Daily view displays "גן סמדר (3 קבוצות)"
+    await user.click(screen.getByRole('button', { name: 'סדר יום' }));
+    expect(screen.getAllByText(/גן סמדר \(3 קבוצות\)/).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('uses kindergarten.name (never group 1 name) for גן חני, auto-sums 3×180=540 ₪ when marked בוצע, and provides one-click include-all for single-group legacy sessions', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Create גן חני with 3 groups (180 each = 540 ₪)
+    await user.click(screen.getByRole('button', { name: /פעילות חדשה/i }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /הוסף גן \/ חוג \/ יום הולדת חדש/i })
+    );
+
+    await user.type(within(dialog).getByPlaceholderText(/לדוגמה: גן סמדר/i), 'גן חני');
+    await user.type(within(dialog).getByPlaceholderText('050-0000000'), '050-5554433');
+    await user.type(within(dialog).getByPlaceholderText('שם הגננת'), 'חני');
+    await user.type(within(dialog).getByPlaceholderText('לדוגמה: 350'), '180');
+
+    await user.click(within(dialog).getByRole('button', { name: /הוסף קבוצה/i }));
+    await user.click(within(dialog).getByRole('button', { name: /הוסף קבוצה/i }));
+
+    const g1Input = within(dialog).getByPlaceholderText('שם קבוצה 1');
+    const g2Input = within(dialog).getByPlaceholderText('שם קבוצה 2');
+    const g3Input = within(dialog).getByPlaceholderText('שם קבוצה 3');
+    await user.clear(g1Input);
+    await user.type(g1Input, 'גן חני גיל שנה');
+    await user.clear(g2Input);
+    await user.type(g2Input, 'גן חני גיל שנתיים');
+    await user.clear(g3Input);
+    await user.type(g3Input, 'גן חני גיל 3');
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /שמור ובחר גן זה/i })
+    );
+
+    // Must auto-select ALL 3 groups and sum 540 ₪
+    expect(within(dialog).getByLabelText(/מחיר לפעילות/i)).toHaveValue(540);
+
+    // First save as single group to verify legacy display uses "גן חני" (NOT "גן חני גיל שנה")
+    await user.click(
+      within(dialog).getByRole('button', { name: /גן חני גיל שנה/i })
+    );
+    expect(within(dialog).getByLabelText(/מחיר לפעילות/i)).toHaveValue(180);
+    await user.click(within(dialog).getByRole('button', { name: /ארנבת/i }));
+    await user.click(within(dialog).getByRole('button', { name: /הוסף ליומן/i }));
+
+    // Heading in selected-day inspector must be "גן חני" (never "גן חני גיל שנה")
+    expect(screen.getByRole('heading', { name: 'גן חני' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: /גן חני גיל שנה/i })
+    ).not.toBeInTheDocument();
+
+    // One-click button upgrades single-group visit to all 3 groups (540 ₪)
+    await user.click(
+      screen.getByRole('button', { name: /כלול את כל 3 הקבוצות \(540 ₪\)/i })
+    );
+    expect(screen.getAllByText(/גן חני \(3 קבוצות\)/).length).toBeGreaterThanOrEqual(1);
+
+    // Mark the גן חני visit as בוצע and verify 540 ₪ is included in actual monthly profit
+    const haniHeading = screen.getByRole('heading', { name: 'גן חני (3 קבוצות)' });
+    const haniCard = haniHeading.closest('div.p-4') as HTMLElement;
+    await user.click(within(haniCard).getByRole('button', { name: 'מתוכנן' }));
+
+    const monthSummary = screen.getByRole('region', {
+      name: /סיכום סוף חודש וכספים/i,
+    });
+    expect(within(monthSummary).getByText('גן חני')).toBeInTheDocument();
+    expect(within(monthSummary).getByText('גן חני גיל שנה')).toBeInTheDocument();
+    expect(within(monthSummary).getByText('גן חני גיל שנתיים')).toBeInTheDocument();
+    expect(within(monthSummary).getByText('גן חני גיל 3')).toBeInTheDocument();
+    expect(within(monthSummary).getAllByText(/540 ₪/).length).toBeGreaterThanOrEqual(1);
+    expect(within(monthSummary).getAllByText(/בוצע: 180 ₪/).length).toBe(3);
   });
 
   it('passes DOM accessibility checks: every button and image has an accessible name/alt', () => {

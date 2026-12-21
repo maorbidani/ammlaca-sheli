@@ -8,6 +8,12 @@ export type ActivityType =
 
 export type ActivityStatus = 'מתוכנן' | 'בוצע' | 'בוטל';
 
+export interface KindergartenGroup {
+  id: string;
+  name: string;
+  price: number;
+}
+
 export interface Kindergarten {
   id: string;
   name: string;
@@ -17,6 +23,7 @@ export interface Kindergarten {
   address?: string;
   notes?: string;
   defaultPrice?: number;
+  groups?: KindergartenGroup[];
 }
 
 export interface Animal {
@@ -33,6 +40,10 @@ export interface ActivitySession {
   startTime: string; // HH:MM (24h, minute precision)
   endTime: string; // HH:MM (24h, minute precision)
   kindergartenId: string;
+  groupId?: string;
+  groupName?: string;
+  groupIds?: string[];
+  groupNames?: string[];
   animalsBrought: string[]; // array of Animal IDs
   status: ActivityStatus;
   price?: number; // Price in ILS (₪)
@@ -44,14 +55,39 @@ export interface AnimalVisitRecord {
   activityId: string;
   date: string;
   startTime: string;
+  groupId?: string;
+  groupName?: string;
   animalIds: string[];
   animalNames: string[];
   status: ActivityStatus;
 }
 
+export interface BroughtAnimalEntry {
+  activityId: string;
+  animalId: string;
+  name: string;
+  date: string;
+  startTime: string;
+  groupId?: string;
+  groupName?: string;
+  isLastVisit: boolean;
+}
+
+export interface BroughtAnimalSummary {
+  animalId: string;
+  name: string;
+  count: number;
+  firstDate: string;
+  lastDate: string;
+  dates: string[];
+  sessionIds: string[];
+}
+
 export interface KindergartenAnimalHistory {
   lastVisit: AnimalVisitRecord | null;
   recentVisits: AnimalVisitRecord[];
+  broughtEntries: BroughtAnimalEntry[];
+  broughtAnimals: BroughtAnimalSummary[];
   lastBroughtDateByAnimal: Record<string, string>;
   visitCountByAnimal: Record<string, number>;
 }
@@ -64,6 +100,10 @@ export interface MonthSyncCandidate {
   kindergartenId: string;
   kindergartenName: string;
   kindergartenType: ActivityType;
+  groupId?: string;
+  groupName?: string;
+  groupIds?: string[];
+  groupNames?: string[];
   previousAnimalNames: string[];
   lastVisitDate: string | null;
   price?: number;
@@ -104,6 +144,30 @@ export interface MonthlySummaryStats {
     classes: MonthlyCategoryBreakdown;
     birthdays: MonthlyCategoryBreakdown;
   };
+}
+
+export interface MonthlyGroupEarnings {
+  groupKey: string;
+  groupId?: string;
+  groupName: string;
+  sessionsCount: number;
+  completedCount: number;
+  plannedCount: number;
+  actualEarnings: number;
+  plannedEarnings: number;
+  totalEarnings: number;
+}
+
+export interface MonthlyKindergartenSummary {
+  kindergartenId: string;
+  kindergartenName: string;
+  kindergartenType: ActivityType;
+  totalSessions: number;
+  actualEarnings: number;
+  plannedEarnings: number;
+  totalEarnings: number;
+  hasMultipleGroups: boolean;
+  groups: MonthlyGroupEarnings[];
 }
 
 export interface BusinessProfile {
