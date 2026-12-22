@@ -660,4 +660,193 @@ describe('Schedule Helpers — Unit & Functional QA', () => {
     const sum = breakdown.reduce((acc, b) => acc + b.price, 0);
     expect(sum).toBe(500);
   });
+
+  it('continues biweekly (שבוע כן שבוע לא) rotations across 5-week months and month boundaries even when one date has 2 sessions', () => {
+    const kgs: Record<string, Kindergarten> = {
+      'kg-bereshit': {
+        id: 'kg-bereshit',
+        name: 'מעון בראשית שדרות',
+        type: 'מעון',
+        contactName: 'בראשית',
+        phone: '050-1111111',
+      },
+      'kg-kalaniot': {
+        id: 'kg-kalaniot',
+        name: 'מעון כלניות שדרות',
+        type: 'מעון',
+        contactName: 'כלניות',
+        phone: '050-2222222',
+      },
+      'kg-neot': {
+        id: 'kg-neot',
+        name: 'מעון נאות מרים',
+        type: 'מעון',
+        contactName: 'מרים',
+        phone: '050-3333333',
+      },
+      'kg-tzlil': {
+        id: 'kg-tzlil',
+        name: 'מעון צליל שדרות',
+        type: 'מעון',
+        contactName: 'צליל',
+        phone: '050-4444444',
+      },
+      'kg-story': {
+        id: 'kg-story',
+        name: 'סיפור מתוק שדרות',
+        type: 'מעון',
+        contactName: 'סיפור',
+        phone: '050-5555555',
+      },
+      'kg-park': {
+        id: 'kg-park',
+        name: 'מעון שדרות בפארק',
+        type: 'מעון',
+        contactName: 'פארק',
+        phone: '050-6666666',
+      },
+      'kg-club': {
+        id: 'kg-club',
+        name: 'חוגים צהריים שדרות',
+        type: 'חוג',
+        contactName: 'רכזת',
+        phone: '050-7777777',
+      },
+      'kg-bday-violetta': {
+        id: 'kg-bday-violetta',
+        name: 'יום הולדת ויולטה',
+        type: 'יום הולדת',
+        contactName: 'אמא',
+        phone: '050-8888888',
+      },
+    };
+
+    const decSessions: ActivitySession[] = [
+      // Sundays (Dec 2026 has 4 Sundays): בראשית, כלניות, בראשית, כלניות (2 sessions + 1 birthday!)
+      { id: 's1', date: '2026-12-06', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-bereshit', animalsBrought: [], status: 'בוצע' },
+      { id: 's2', date: '2026-12-13', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-kalaniot', animalsBrought: [], status: 'בוצע' },
+      { id: 's3', date: '2026-12-20', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-bereshit', animalsBrought: [], status: 'בוצע' },
+      { id: 's4a', date: '2026-12-27', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-kalaniot', animalsBrought: [], status: 'בוצע' },
+      { id: 's4b', date: '2026-12-27', startTime: '11:00', endTime: '12:30', kindergartenId: 'kg-kalaniot', animalsBrought: [], status: 'בוצע' },
+      { id: 's4-bday', date: '2026-12-27', startTime: '16:00', endTime: '17:30', kindergartenId: 'kg-bday-violetta', animalsBrought: [], status: 'בוצע' },
+
+      // Tuesdays (Dec 2026 has 5 Tuesdays): נאות מרים, צליל, נאות מרים, צליל, נאות מרים
+      { id: 't1', date: '2026-12-01', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-neot', animalsBrought: [], status: 'בוצע' },
+      { id: 't2', date: '2026-12-08', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-tzlil', animalsBrought: [], status: 'בוצע' },
+      { id: 't3', date: '2026-12-15', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-neot', animalsBrought: [], status: 'בוצע' },
+      { id: 't4', date: '2026-12-22', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-tzlil', animalsBrought: [], status: 'בוצע' },
+      { id: 't5', date: '2026-12-29', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-neot', animalsBrought: [], status: 'בוצע' },
+
+      // Mondays (Dec 2026 has 4 Mondays): biweekly סיפור/פארק + חוגים started on week 2
+      { id: 'm1', date: '2026-12-07', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-story', animalsBrought: [], status: 'בוצע' },
+      { id: 'm2a', date: '2026-12-14', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-park', animalsBrought: [], status: 'בוצע' },
+      { id: 'm2b', date: '2026-12-14', startTime: '15:00', endTime: '16:00', kindergartenId: 'kg-club', animalsBrought: [], status: 'בוצע' },
+      { id: 'm3a', date: '2026-12-21', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-story', animalsBrought: [], status: 'בוצע' },
+      { id: 'm3b', date: '2026-12-21', startTime: '15:00', endTime: '16:00', kindergartenId: 'kg-club', animalsBrought: [], status: 'בוצע' },
+      { id: 'm4a', date: '2026-12-28', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-park', animalsBrought: [], status: 'בוצע' },
+      { id: 'm4b', date: '2026-12-28', startTime: '15:00', endTime: '16:00', kindergartenId: 'kg-club', animalsBrought: [], status: 'בוצע' },
+    ];
+
+    // Sync Dec 2026 -> Jan 2027
+    const janCandidates = buildMonthSyncCandidates(
+      decSessions,
+      kgs,
+      animalsMap,
+      '2026-12',
+      '2027-01',
+      false
+    );
+    const byDate = (list: typeof janCandidates, d: string) =>
+      list.filter((c) => c.targetDate === d).map((c) => c.kindergartenId);
+
+    // Sundays in Jan 2027 (5 Sundays): MUST alternate cleanly, 31/01 MUST be בראשית (NOT כלניות!)
+    expect(byDate(janCandidates, '2027-01-03')).toEqual(['kg-bereshit']);
+    expect(byDate(janCandidates, '2027-01-10')).toEqual(['kg-kalaniot']);
+    expect(byDate(janCandidates, '2027-01-17')).toEqual(['kg-bereshit']);
+    expect(byDate(janCandidates, '2027-01-24')).toEqual(['kg-kalaniot', 'kg-kalaniot']);
+    expect(byDate(janCandidates, '2027-01-31')).toEqual(['kg-bereshit']);
+
+    // Tuesdays in Jan 2027: since 29/12 was נאות מרים, 05/01 MUST be צליל!
+    expect(byDate(janCandidates, '2027-01-05')).toEqual(['kg-tzlil']);
+    expect(byDate(janCandidates, '2027-01-12')).toEqual(['kg-neot']);
+    expect(byDate(janCandidates, '2027-01-19')).toEqual(['kg-tzlil']);
+    expect(byDate(janCandidates, '2027-01-26')).toEqual(['kg-neot']);
+
+    // Mondays in Jan 2027: biweekly rotation preserved alongside weekly חוגים (weeks 2-4)
+    expect(byDate(janCandidates, '2027-01-04')).toEqual(['kg-story']);
+    expect(byDate(janCandidates, '2027-01-11')).toEqual(['kg-park', 'kg-club']);
+    expect(byDate(janCandidates, '2027-01-18')).toEqual(['kg-story', 'kg-club']);
+    expect(byDate(janCandidates, '2027-01-25')).toEqual(['kg-park', 'kg-club']);
+
+    // Chain sync Jan 2027 (5 Sundays, ending on בראשית 31/01) -> Feb 2027 (4 Sundays):
+    // 07/02 MUST be כלניות (NOT בראשית!)
+    const janSessions: ActivitySession[] = janCandidates.map((c, idx) => ({
+      id: `jan-${idx}`,
+      date: c.targetDate,
+      startTime: c.startTime,
+      endTime: c.endTime,
+      kindergartenId: c.kindergartenId,
+      animalsBrought: [],
+      status: 'מתוכנן',
+    }));
+    const febCandidates = buildMonthSyncCandidates(
+      [...decSessions, ...janSessions],
+      kgs,
+      animalsMap,
+      '2027-01',
+      '2027-02',
+      false
+    );
+    expect(byDate(febCandidates, '2027-02-07')).toEqual(['kg-kalaniot', 'kg-kalaniot']);
+    expect(byDate(febCandidates, '2027-02-14')).toEqual(['kg-bereshit']);
+    expect(byDate(febCandidates, '2027-02-21')).toEqual(['kg-kalaniot', 'kg-kalaniot']);
+    expect(byDate(febCandidates, '2027-02-28')).toEqual(['kg-bereshit']);
+  });
+
+  it('deduplicates accidental identical duplicate sessions during month sync without losing distinct groups or time slots', () => {
+    const kgs: Record<string, Kindergarten> = {
+      'kg-kalaniot': {
+        id: 'kg-kalaniot',
+        name: 'מעון כלניות שדרות',
+        type: 'מעון',
+        contactName: 'כלניות',
+        phone: '050-2222222',
+      },
+      'kg-multi': {
+        id: 'kg-multi',
+        name: 'מעון שתי קבוצות',
+        type: 'מעון',
+        contactName: 'רכזת',
+        phone: '050-3333333',
+        groups: [
+          { id: 'g1', name: 'קבוצה 1', price: 180 },
+          { id: 'g2', name: 'קבוצה 2', price: 200 },
+        ],
+      },
+    };
+    const decSessions: ActivitySession[] = [
+      // Accidental exact duplicate on 2026-12-27 (same time, same single group)
+      { id: 'dup-1', date: '2026-12-27', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-kalaniot', animalsBrought: [], status: 'בוצע' },
+      { id: 'dup-2', date: '2026-12-27', startTime: '09:30', endTime: '11:00', kindergartenId: 'kg-kalaniot', animalsBrought: [], status: 'בוצע' },
+      // Legitimate two distinct groups at the same time
+      { id: 'leg-1', date: '2026-12-28', startTime: '09:00', endTime: '10:00', kindergartenId: 'kg-multi', groupId: 'g1', animalsBrought: [], status: 'בוצע' },
+      { id: 'leg-2', date: '2026-12-28', startTime: '09:00', endTime: '10:00', kindergartenId: 'kg-multi', groupId: 'g2', animalsBrought: [], status: 'בוצע' },
+    ];
+    const janCandidates = buildMonthSyncCandidates(
+      decSessions,
+      kgs,
+      animalsMap,
+      '2026-12',
+      '2027-01',
+      false
+    );
+    const jan24Kalaniot = janCandidates.filter(
+      (c) => c.targetDate === '2027-01-24' && c.kindergartenId === 'kg-kalaniot'
+    );
+    const jan25Multi = janCandidates.filter(
+      (c) => c.targetDate === '2027-01-25' && c.kindergartenId === 'kg-multi'
+    );
+    expect(jan24Kalaniot).toHaveLength(1);
+    expect(jan25Multi).toHaveLength(2);
+  });
 });

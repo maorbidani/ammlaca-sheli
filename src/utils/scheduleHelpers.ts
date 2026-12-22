@@ -605,8 +605,28 @@ function getWeekdayOccurrenceInMonth(isoDate: string): { dow: number; occurrence
   return { dow, occurrence };
 }
 
+function getMonthDatesForWeekday(yearMonth: string, dow: number): string[] {
+  const [y, m] = yearMonth.split('-').map(Number);
+  if (!y || !m) return [];
+  const daysCount = getDaysInMonth(y, m - 1);
+  const dates: string[] = [];
+  for (let day = 1; day <= daysCount; day++) {
+    const dt = new Date(y, m - 1, day);
+    if (dt.getDay() === dow) {
+      dates.push(formatIsoDate(dt));
+    }
+  }
+  return dates;
+}
+
+function diffDaysUtc(fromIso: string, toIso: string): number {
+  const [fy, fm, fd] = fromIso.split('-').map(Number);
+  const [ty, tm, td] = toIso.split('-').map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
+}
+
 /**
- * Generates a Month Sync Plan copying the schedule structure (weekdays, occurrence index, exact minutes, kindergartens)
+ * Generates a Month Sync Plan copying the schedule structure (weekdays, biweekly rotations, exact minutes, kindergartens)
  * from sourceYearMonth into targetYearMonth, while attaching each kindergarten's most recent animal history!
  */
 export function buildMonthSyncCandidates(
@@ -633,37 +653,108 @@ export function buildMonthSyncCandidates(
 
   if (sourceSessions.length === 0) return [];
 
-  // Map by `${dow}-${occurrence}` -> sessions
+  // Index source sessions by date and by `${dow}-${occurrence}`
+  const byDate = new Map<string, ActivitySession[]>();
   const byDowOcc = new Map<string, ActivitySession[]>();
-  const maxOccByDow = new Map<number, number>();
 
   for (const s of sourceSessions) {
+    const dateList = byDate.get(s.date) || [];
+    dateList.push(s);
+    byDate.set(s.date, dateList);
+
     const { dow, occurrence } = getWeekdayOccurrenceInMonth(s.date);
     const key = `${dow}-${occurrence}`;
     const list = byDowOcc.get(key) || [];
     list.push(s);
     byDowOcc.set(key, list);
-
-    const curMax = maxOccByDow.get(dow) || 0;
-    if (occurrence > curMax) {
-      maxOccByDow.set(dow, occurrence);
-    }
   }
 
-  // Also fallback: if target has occurrence 5 and source only had 4 (or occurrence 1 didn't have sessions because month started mid-week),
-  // find the most common / representative occurrence for each weekday in source month
-  const fallbackByDow = new Map<number, ActivitySession[]>();
+  // Per-weekday metadata: detect biweekly (every-other-week) kindergartens so 5-week months
+  // and month boundaries never duplicate the same kindergarten two weeks in a row.
+  interface BiweeklyRule {
+    kgId: string;
+    activeParity: 0 | 1; // 0 = even source index, 1 = odd source index
+    anchorDate: string;
+    anchorIndex: number;
+    latestSessions: ActivitySession[];
+    sessionsByOcc: Map<number, ActivitySession[]>;
+  }
+
+  const biweeklyByDow = new Map<number, BiweeklyRule[]>();
+  const biweeklyKgIdsByDow = new Map<number, Set<string>>();
+  const fallbackNonBiweeklyByDow = new Map<number, ActivitySession[]>();
+
   for (let dow = 0; dow < 7; dow++) {
-    // Prefer occurrence 2 or 3 or whichever has most sessions for that weekday
+    const sourceDowDates = getMonthDatesForWeekday(sourceYearMonth, dow);
+    const kgIdsOnDow = Array.from(
+      new Set(
+        sourceDowDates.flatMap((d) => (byDate.get(d) || []).map((s) => s.kindergartenId))
+      )
+    );
+
+    const rules: BiweeklyRule[] = [];
+    const biweeklySet = new Set<string>();
+
+    if (sourceDowDates.length >= 3) {
+      const anchorIndex = sourceDowDates.length - 1;
+      const anchorDate = sourceDowDates[anchorIndex];
+
+      for (const kgId of kgIdsOnDow) {
+        let evenTrue = 0;
+        let evenFalse = 0;
+        let oddTrue = 0;
+        let oddFalse = 0;
+        const sessionsByOcc = new Map<number, ActivitySession[]>();
+        let latestSessions: ActivitySession[] = [];
+
+        sourceDowDates.forEach((iso, idx) => {
+          const matches = (byDate.get(iso) || []).filter((s) => s.kindergartenId === kgId);
+          if (matches.length > 0) {
+            sessionsByOcc.set(idx + 1, matches);
+            latestSessions = matches;
+            if (idx % 2 === 0) evenTrue++;
+            else oddTrue++;
+          } else {
+            if (idx % 2 === 0) evenFalse++;
+            else oddFalse++;
+          }
+        });
+
+        const isEvenOnly = evenTrue >= 2 && evenFalse === 0 && oddTrue === 0;
+        const isOddOnly = oddTrue >= 2 && oddFalse === 0 && evenTrue === 0;
+
+        if (isEvenOnly || isOddOnly) {
+          biweeklySet.add(kgId);
+          rules.push({
+            kgId,
+            activeParity: isEvenOnly ? 0 : 1,
+            anchorDate,
+            anchorIndex,
+            latestSessions,
+            sessionsByOcc,
+          });
+        }
+      }
+    }
+
+    if (rules.length > 0) {
+      biweeklyByDow.set(dow, rules);
+      biweeklyKgIdsByDow.set(dow, biweeklySet);
+    }
+
+    // Fallback for non-biweekly weekdays when target has an extra occurrence (e.g. week 5)
+    // or source had completely empty weeks.
     let bestList: ActivitySession[] = [];
     for (let occ = 1; occ <= 5; occ++) {
-      const list = byDowOcc.get(`${dow}-${occ}`) || [];
+      const list = (byDowOcc.get(`${dow}-${occ}`) || []).filter(
+        (s) => !biweeklySet.has(s.kindergartenId)
+      );
       if (list.length > bestList.length) {
         bestList = list;
       }
     }
     if (bestList.length > 0) {
-      fallbackByDow.set(dow, bestList);
+      fallbackNonBiweeklyByDow.set(dow, bestList);
     }
   }
 
@@ -676,14 +767,54 @@ export function buildMonthSyncCandidates(
     const targetIso = formatIsoDate(dt);
     const { dow, occurrence } = getWeekdayOccurrenceInMonth(targetIso);
 
-    const exactMatch = byDowOcc.get(`${dow}-${occurrence}`);
-    const templateList = exactMatch && exactMatch.length > 0 ? exactMatch : fallbackByDow.get(dow);
+    const templateList: ActivitySession[] = [];
 
-    if (!templateList || templateList.length === 0) continue;
+    // 1) Biweekly kindergartens continue their exact 2-week calendar parity from source's last date
+    const biweeklyRules = biweeklyByDow.get(dow) || [];
+    const biweeklySet = biweeklyKgIdsByDow.get(dow) || new Set<string>();
+    for (const rule of biweeklyRules) {
+      const weeksDiff = Math.round(diffDaysUtc(rule.anchorDate, targetIso) / 7);
+      const targetParity = ((rule.anchorIndex + weeksDiff) % 2 + 2) % 2;
+      if (targetParity !== rule.activeParity) continue;
 
+      const sameOccSessions = rule.sessionsByOcc.get(occurrence);
+      const chosen =
+        sameOccSessions && sameOccSessions.length > 0
+          ? sameOccSessions
+          : rule.latestSessions;
+      templateList.push(...chosen);
+    }
+
+    // 2) Non-biweekly kindergartens follow occurrence matching (with fallback only on empty source weeks)
+    const exactMatchAll = byDowOcc.get(`${dow}-${occurrence}`) || [];
+    const exactNonBiweekly = exactMatchAll.filter(
+      (s) => !biweeklySet.has(s.kindergartenId)
+    );
+    if (exactNonBiweekly.length > 0) {
+      templateList.push(...exactNonBiweekly);
+    } else if (exactMatchAll.length === 0) {
+      const fallback = fallbackNonBiweeklyByDow.get(dow);
+      if (fallback && fallback.length > 0) {
+        templateList.push(...fallback);
+      }
+    }
+
+    if (templateList.length === 0) continue;
+
+    templateList.sort((a, b) => a.startTime.localeCompare(b.startTime));
+
+    const seenOnTargetDate = new Set<string>();
     for (const src of templateList) {
       const kg = kindergartensMap[src.kindergartenId];
       if (!kg) continue;
+
+      const groupKey =
+        Array.isArray(src.groupIds) && src.groupIds.length > 0
+          ? `ids:${Array.from(new Set(src.groupIds)).sort().join(',')}`
+          : `id:${src.groupId || src.groupName || 'default'}`;
+      const dedupKey = `${src.kindergartenId}|${src.startTime}|${src.endTime}|${groupKey}`;
+      if (seenOnTargetDate.has(dedupKey)) continue;
+      seenOnTargetDate.add(dedupKey);
 
       const matchedGroup = getSessionGroup(src, kg);
       const history = getKindergartenAnimalHistory(
