@@ -869,4 +869,44 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
       expect(Boolean(img.getAttribute('alt')?.trim())).toBe(true);
     }
   });
+
+  it('displays kindergarten address directly below phone number in Monthly, Weekly, and Daily views', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Add a visit for גן סמדר (which has address "רח׳ התמר 14") on the selected day
+    await user.click(screen.getByRole('button', { name: /פעילות חדשה/i }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /הוסף ליומן/i }));
+
+    // Monthly selected-day panel: address appears inside the same card directly after phone link
+    const inspector = screen.getByRole('complementary');
+    const monthlyAddresses = within(inspector).getAllByText('רח׳ התמר 14');
+    expect(monthlyAddresses.length).toBeGreaterThanOrEqual(1);
+    const monthlyPhone = within(inspector).getAllByText('052-4189021')[0].closest('a')!;
+    const monthlyAddress = monthlyAddresses[0].closest('div')!;
+    expect(
+      monthlyPhone.compareDocumentPosition(monthlyAddress) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    // Weekly view: address appears directly after phone link
+    await user.click(screen.getAllByRole('button', { name: /תצוגה שבועית/i })[0]);
+    const weeklyPhone = screen.getAllByText('052-4189021')[0].closest('a')!;
+    const weeklyAddress = screen.getAllByText('רח׳ התמר 14')[0].closest('div')!;
+    expect(
+      weeklyPhone.compareDocumentPosition(weeklyAddress) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    // Daily view: address appears on its own line below phone row
+    await user.click(screen.getByRole('button', { name: 'סדר יום' }));
+    const dailyPhone = screen.getAllByText('052-4189021')[0].closest('a')!;
+    const dailyAddress = screen.getAllByText('רח׳ התמר 14')[0].closest('div')!;
+    expect(
+      dailyPhone.compareDocumentPosition(dailyAddress) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
 });

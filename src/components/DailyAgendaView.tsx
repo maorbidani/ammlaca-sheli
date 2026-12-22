@@ -373,33 +373,35 @@ export function DailyAgendaView({
                       );
                     })()}
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#3F4D44]">
-                      {kg?.phone && cleanTelPhone && (
-                        <a
-                          href={`tel:${cleanTelPhone}`}
-                          className="inline-flex items-center gap-1.5 text-[#111C16] hover:text-[#0F764A] font-semibold tabular-nums"
-                        >
-                          <Phone className="w-3.5 h-3.5 text-[#0F764A]" aria-hidden="true" />
-                          <span>{kg.phone}</span>
-                          {kg.contactName && <span className="text-[#3F4D44]">({kg.contactName})</span>}
-                        </a>
-                      )}
-                      {kg?.phone && cleanWhatsappPhone && (
-                        <a
-                          href={`https://wa.me/${cleanWhatsappPhone}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-semibold text-[#0F764A] hover:underline"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>וואטסאפ</span>
-                        </a>
-                      )}
+                    <div className="space-y-1 text-xs text-[#3F4D44]">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                        {kg?.phone && cleanTelPhone && (
+                          <a
+                            href={`tel:${cleanTelPhone}`}
+                            className="inline-flex items-center gap-1.5 text-[#111C16] hover:text-[#0F764A] font-semibold tabular-nums"
+                          >
+                            <Phone className="w-3.5 h-3.5 text-[#0F764A]" aria-hidden="true" />
+                            <span>{kg.phone}</span>
+                            {kg.contactName && <span className="text-[#3F4D44]">({kg.contactName})</span>}
+                          </a>
+                        )}
+                        {kg?.phone && cleanWhatsappPhone && (
+                          <a
+                            href={`https://wa.me/${cleanWhatsappPhone}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-[#0F764A] hover:underline"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>וואטסאפ</span>
+                          </a>
+                        )}
+                      </div>
                       {kg?.address && (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>{kg.address}</span>
-                        </span>
+                        <div className="flex items-start gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-[#0F764A] shrink-0 mt-0.5" aria-hidden="true" />
+                          <span className="break-words">{kg.address}</span>
+                        </div>
                       )}
                     </div>
                   </div>

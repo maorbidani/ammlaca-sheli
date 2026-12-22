@@ -12,6 +12,7 @@ import {
   Edit3,
   FileText,
   GraduationCap,
+  MapPin,
   MessageCircle,
   PawPrint,
   Phone,
@@ -558,16 +559,26 @@ export function MonthlyCalendarView({
                           );
                         })()}
 
-                        {kg?.phone && sanitizePhoneForTel(kg.phone) && (
-                          <a
-                            href={`tel:${sanitizePhoneForTel(kg.phone)}`}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3F4D44] hover:text-[#0F764A] tabular-nums"
-                          >
-                            <Phone className="w-3.5 h-3.5 text-[#0F764A] shrink-0" aria-hidden="true" />
-                            <span>{kg.phone}</span>
-                            {kg.contactName && <span>({kg.contactName})</span>}
-                          </a>
-                        )}
+                        {(kg?.phone && sanitizePhoneForTel(kg.phone)) || kg?.address ? (
+                          <div className="space-y-1 pt-0.5">
+                            {kg?.phone && sanitizePhoneForTel(kg.phone) && (
+                              <a
+                                href={`tel:${sanitizePhoneForTel(kg.phone)}`}
+                                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3F4D44] hover:text-[#0F764A] tabular-nums"
+                              >
+                                <Phone className="w-3.5 h-3.5 text-[#0F764A] shrink-0" aria-hidden="true" />
+                                <span>{kg.phone}</span>
+                                {kg.contactName && <span>({kg.contactName})</span>}
+                              </a>
+                            )}
+                            {kg?.address && (
+                              <div className="flex items-start gap-1.5 text-xs font-medium text-[#3F4D44]">
+                                <MapPin className="w-3.5 h-3.5 text-[#0F764A] shrink-0 mt-0.5" aria-hidden="true" />
+                                <span className="break-words">{kg.address}</span>
+                              </div>
+                            )}
+                          </div>
+                        ) : null}
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">

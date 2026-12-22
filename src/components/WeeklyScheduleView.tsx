@@ -6,6 +6,7 @@ import {
   Clock,
   Edit3,
   FileText,
+  MapPin,
   PawPrint,
   Phone,
   Plus,
@@ -362,9 +363,15 @@ export function WeeklyScheduleView({
                               href={`tel:${sanitizePhoneForTel(kg.phone)}`}
                               className="inline-flex items-center gap-1 text-[11px] text-[#3F4D44] hover:text-[#0F764A] tabular-nums mt-0.5"
                             >
-                              <Phone className="w-3 h-3" aria-hidden="true" />
+                              <Phone className="w-3 h-3 text-[#0F764A] shrink-0" aria-hidden="true" />
                               <span>{kg.phone}</span>
                             </a>
+                          )}
+                          {kg?.address && (
+                            <div className="flex items-start gap-1 text-[11px] text-[#3F4D44] mt-0.5">
+                              <MapPin className="w-3 h-3 text-[#0F764A] shrink-0 mt-0.5" aria-hidden="true" />
+                              <span className="break-words">{kg.address}</span>
+                            </div>
                           )}
                         </div>
 
