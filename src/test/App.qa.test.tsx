@@ -909,4 +909,85 @@ describe('E2E Integration, UX/UI, Accessibility & Regression QA — הממלכה
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
   });
+
+  it('supports Reminders sub-tab inside Animals with separate General Notes & Price Quotes views, edit/delete, and unsaved-changes guard dialog', async () => {
+    localStorage.setItem('geula_animals_onboarding_seen_v1', '1');
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Open Animals tab -> click top "תזכורות" tab button
+    await user.click(screen.getAllByRole('button', { name: 'החיות שלי' })[0]);
+    await user.click(screen.getByRole('tab', { name: /תזכורות/i }));
+
+    // Initially shows the 2 category buttons without showing both forms
+    expect(screen.getByRole('button', { name: /הודעות כלליות/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /הצעות מחיר שהוצעו/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText('תוכן הפתק / ההודעה')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('שם לקוח')).not.toBeInTheDocument();
+
+    // Open Category 1: הודעות כלליות (ONLY notes visible)
+    await user.click(screen.getByRole('button', { name: /הודעות כלליות/i }));
+    const noteInput = screen.getByLabelText('תוכן הפתק / ההודעה');
+    expect(noteInput).toBeInTheDocument();
+    expect(screen.queryByLabelText('שם לקוח')).not.toBeInTheDocument();
+
+    // Type unsaved note -> try switching top tab -> alert appears!
+    await user.type(noteInput, 'לקנות חציר לארנבת');
+    await user.click(screen.getAllByRole('button', { name: 'לוח חודשי' })[0]);
+    const alertDialog = screen.getByRole('dialog');
+    expect(within(alertDialog).getByText('יש שינויים שלא נשמרו')).toBeInTheDocument();
+
+    // Click "חזור לשמור" -> stays on notes with draft preserved
+    await user.click(within(alertDialog).getByRole('button', { name: 'חזור לשמור' }));
+    expect(screen.getByLabelText('תוכן הפתק / ההודעה')).toHaveValue('לקנות חציר לארנבת');
+
+    // Save note
+    await user.click(screen.getByRole('button', { name: 'שמירה' }));
+    expect(screen.getByText('לקנות חציר לארנבת')).toBeInTheDocument();
+
+    // Edit note
+    await user.click(screen.getByRole('button', { name: 'ערוך הודעה' }));
+    const editNoteInput = screen.getByLabelText('תוכן הפתק / ההודעה');
+    await user.clear(editNoteInput);
+    await user.type(editNoteInput, 'לקנות חציר ותפוחים לארנבת');
+    await user.click(screen.getByRole('button', { name: 'שמור שינויים' }));
+    expect(screen.getByText('לקנות חציר ותפוחים לארנבת')).toBeInTheDocument();
+
+    // Switch to Category 2: הצעות מחיר שהוצעו (ONLY quotes visible)
+    await user.click(screen.getByRole('button', { name: 'הצעות מחיר שהוצעו' }));
+    expect(screen.queryByLabelText('תוכן הפתק / ההודעה')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('שם לקוח'), 'דנה כהן');
+    await user.type(screen.getByLabelText('מה ביקש'), 'הפעלת יום הולדת ל-25 ילדים');
+    await user.type(screen.getByLabelText('הצעת מחיר (₪)'), '850');
+
+    // Try switching back to notes before saving -> alert appears!
+    await user.click(screen.getByRole('button', { name: 'הודעות כלליות' }));
+    const switchAlert = screen.getByRole('dialog');
+    await user.click(within(switchAlert).getByRole('button', { name: 'חזור לשמור' }));
+    expect(screen.getByLabelText('שם לקוח')).toHaveValue('דנה כהן');
+
+    // Save quote
+    await user.click(screen.getByRole('button', { name: 'שמירה' }));
+    expect(screen.getByText('דנה כהן')).toBeInTheDocument();
+    expect(screen.getByText(/850 ₪/)).toBeInTheDocument();
+
+    // Re-open quote by clicking it, edit price, and save
+    await user.click(screen.getByText('דנה כהן'));
+    const priceInput = screen.getByLabelText('הצעת מחיר (₪)');
+    await user.clear(priceInput);
+    await user.type(priceInput, '900');
+    await user.click(screen.getByRole('button', { name: 'שמור שינויים' }));
+    expect(screen.getByText(/900 ₪/)).toBeInTheDocument();
+
+    // Delete quote via trash icon + inline confirmation
+    await user.click(screen.getByRole('button', { name: 'מחק הצעת מחיר עבור דנה כהן' }));
+    await user.click(screen.getByRole('button', { name: 'אישור מחיקה' }));
+    expect(screen.queryByText('דנה כהן')).not.toBeInTheDocument();
+
+    // Go back to notes and delete note via trash icon + inline confirmation
+    await user.click(screen.getByRole('button', { name: 'הודעות כלליות' }));
+    await user.click(screen.getByRole('button', { name: 'מחק הודעה' }));
+    await user.click(screen.getByRole('button', { name: 'אישור מחיקה' }));
+    expect(screen.queryByText('לקנות חציר ותפוחים לארנבת')).not.toBeInTheDocument();
+  });
 });

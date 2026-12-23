@@ -1,5 +1,5 @@
-import { WifiOff } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { AlertTriangle, WifiOff } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityModal } from './components/ActivityModal';
 import { AnimalsView } from './components/AnimalsView';
 import { DailyAgendaView } from './components/DailyAgendaView';
@@ -40,6 +40,10 @@ export default function App() {
     setSessions,
     profile,
     setProfile,
+    notes,
+    setNotes,
+    quotes,
+    setQuotes,
     clearSessionsOnly,
     resetToDemoData,
     exportBackupJson,
@@ -77,6 +81,32 @@ export default function App() {
 
   const [toast, setToast] = useState<string | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [hasUnsavedReminders, setHasUnsavedReminders] = useState(false);
+  const [pendingDiscardAction, setPendingDiscardAction] = useState<(() => void) | null>(null);
+
+  const handleRemindersDirtyChange = useCallback((isDirty: boolean) => {
+    setHasUnsavedReminders(isDirty);
+  }, []);
+
+  const runGuarded = useCallback(
+    (action: () => void) => {
+      if (hasUnsavedReminders) {
+        setPendingDiscardAction(() => action);
+      } else {
+        action();
+      }
+    },
+    [hasUnsavedReminders]
+  );
+
+  useEffect(() => {
+    if (!pendingDiscardAction) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPendingDiscardAction(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingDiscardAction]);
 
   const showToast = (message: string) => {
     setToast(message);
@@ -391,13 +421,65 @@ export default function App() {
     showToast(`סונכרנו ${newSessions.length} פעילויות לחודש החדש`);
   };
 
+  const handleSaveNote = (text: string, editingId?: string) => {
+    const nowIso = new Date().toISOString();
+    if (editingId) {
+      setNotes((prev) =>
+        prev.map((n) => (n.id === editingId ? { ...n, text, updatedAt: nowIso } : n))
+      );
+      showToast('ההודעה עודכנה בהצלחה');
+    } else {
+      setNotes((prev) => [
+        { id: makeId('note'), text, createdAt: nowIso, updatedAt: nowIso },
+        ...prev,
+      ]);
+      showToast('ההודעה נשמרה בתזכורות');
+    }
+  };
+
+  const handleDeleteNote = (id: string) => {
+    setNotes((prev) => prev.filter((n) => n.id !== id));
+    showToast('ההודעה נמחקה');
+  };
+
+  const handleSaveQuote = (
+    payload: { clientName: string; requestDetails: string; quotedPrice: number },
+    editingId?: string
+  ) => {
+    const nowIso = new Date().toISOString();
+    if (editingId) {
+      setQuotes((prev) =>
+        prev.map((q) =>
+          q.id === editingId ? { ...q, ...payload, updatedAt: nowIso } : q
+        )
+      );
+      showToast('הצעת המחיר עודכנה בהצלחה');
+    } else {
+      setQuotes((prev) => [
+        { id: makeId('quote'), ...payload, createdAt: nowIso, updatedAt: nowIso },
+        ...prev,
+      ]);
+      showToast('הצעת המחיר נשמרה');
+    }
+  };
+
+  const handleDeleteQuote = (id: string) => {
+    setQuotes((prev) => prev.filter((q) => q.id !== id));
+    showToast('הצעת המחיר נמחקה');
+  };
+
   return (
     <div className="min-h-screen bg-[#F4F7F2] text-[#111C16] flex flex-col">
       <TopBar
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        onOpenGuide={() => setShowWelcomeGuide(true)}
-        onOpenDailyReport={() => setReportModalDate(selectedDate || todayIso)}
+        onSelectTab={(tab) => {
+          if (tab === activeTab) return;
+          runGuarded(() => setActiveTab(tab));
+        }}
+        onOpenGuide={() => runGuarded(() => setShowWelcomeGuide(true))}
+        onOpenDailyReport={() =>
+          runGuarded(() => setReportModalDate(selectedDate || todayIso))
+        }
         businessName={profile.businessName}
       />
 
@@ -486,10 +568,18 @@ export default function App() {
             animals={animals}
             sessions={sessions}
             profile={profile}
+            notes={notes}
+            quotes={quotes}
             onAddAnimal={handleAddAnimal}
             onToggleAnimalActive={handleToggleAnimalActive}
             onDeleteAnimal={handleDeleteAnimal}
             onUpdateProfile={setProfile}
+            onSaveNote={handleSaveNote}
+            onDeleteNote={handleDeleteNote}
+            onSaveQuote={handleSaveQuote}
+            onDeleteQuote={handleDeleteQuote}
+            onRemindersDirtyChange={handleRemindersDirtyChange}
+            onGuardAction={runGuarded}
             onExportBackup={exportBackupJson}
             onImportBackup={importBackupJson}
             onClearSessions={() => {
@@ -577,6 +667,56 @@ export default function App() {
           }`}
         >
           {toast}
+        </div>
+      )}
+
+      {pendingDiscardAction && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unsaved-reminders-title"
+        >
+          <div className="bg-white w-full max-w-md rounded-2xl border border-[#CBD5CE] shadow-2xl p-5 md:p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] border border-[#F59E0B]/50 flex items-center justify-center shrink-0 text-[#B45309]">
+                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h2
+                  id="unsaved-reminders-title"
+                  className="font-display text-lg font-bold text-[#111C16]"
+                >
+                  יש שינויים שלא נשמרו
+                </h2>
+                <p className="text-sm text-[#3F4D44]">
+                  הזנת פרטים בתזכורות שעדיין לא נשמרו. האם לחזור ולשמור או להמשיך ללא שמירה?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingDiscardAction(null)}
+                className="px-4 py-2.5 min-h-[44px] bg-[#0F764A] hover:bg-[#0B5A38] text-white text-sm font-bold rounded-xl transition-colors cursor-pointer"
+              >
+                חזור לשמור
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const action = pendingDiscardAction;
+                  setPendingDiscardAction(null);
+                  setHasUnsavedReminders(false);
+                  action();
+                }}
+                className="px-4 py-2.5 min-h-[44px] bg-white hover:bg-[#FEF2F2] border border-[#FCA5A5] text-[#B91C1C] text-sm font-bold rounded-xl transition-colors cursor-pointer"
+              >
+                המשך ללא שמירה
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

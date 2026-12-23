@@ -1,4 +1,5 @@
 import {
+  Bell,
   Download,
   PawPrint,
   Phone,
@@ -8,17 +9,35 @@ import {
   Upload,
 } from 'lucide-react';
 import { ChangeEvent, FormEvent, useRef, useState } from 'react';
-import { ActivitySession, Animal, BusinessProfile } from '../types';
+import {
+  ActivitySession,
+  Animal,
+  BusinessProfile,
+  GeneralNote,
+  PriceQuote,
+} from '../types';
 import { PWAInstallButton } from './PWAInstallBanner';
+import { RemindersPanel } from './RemindersPanel';
 
 interface AnimalsViewProps {
   animals: Animal[];
   sessions: ActivitySession[];
   profile: BusinessProfile;
+  notes: GeneralNote[];
+  quotes: PriceQuote[];
   onAddAnimal: (animal: Omit<Animal, 'id'>) => void;
   onToggleAnimalActive: (id: string) => void;
   onDeleteAnimal: (id: string) => void;
   onUpdateProfile: (profile: BusinessProfile) => void;
+  onSaveNote: (text: string, editingId?: string) => void;
+  onDeleteNote: (id: string) => void;
+  onSaveQuote: (
+    payload: { clientName: string; requestDetails: string; quotedPrice: number },
+    editingId?: string
+  ) => void;
+  onDeleteQuote: (id: string) => void;
+  onRemindersDirtyChange: (isDirty: boolean) => void;
+  onGuardAction: (action: () => void) => void;
   onExportBackup: () => string;
   onImportBackup: (json: string) => { ok: boolean; error?: string };
   onClearSessions: () => void;
@@ -32,16 +51,25 @@ export function AnimalsView({
   animals,
   sessions,
   profile,
+  notes,
+  quotes,
   onAddAnimal,
   onToggleAnimalActive,
   onDeleteAnimal,
   onUpdateProfile,
+  onSaveNote,
+  onDeleteNote,
+  onSaveQuote,
+  onDeleteQuote,
+  onRemindersDirtyChange,
+  onGuardAction,
   onExportBackup,
   onImportBackup,
   onClearSessions,
   onResetDemo,
   onOpenGuide,
 }: AnimalsViewProps) {
+  const [subTab, setSubTab] = useState<'animals' | 'reminders'>('animals');
   const [name, setName] = useState('');
   const [category, setCategory] = useState('יונקים');
   const [careNote, setCareNote] = useState('');
@@ -128,7 +156,7 @@ export function AnimalsView({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={onOpenGuide}
+            onClick={() => onGuardAction(onOpenGuide)}
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] bg-white border border-[#CBD5CE] hover:border-[#0F764A] text-[#0F764A] text-sm font-bold rounded-xl transition-colors whitespace-nowrap cursor-pointer"
           >
             מדריך וסרטון הדגמה
@@ -137,6 +165,69 @@ export function AnimalsView({
         </div>
       </div>
 
+      {/* Top sub-tab bar inside Animals: "החיות שלי" vs "תזכורות" */}
+      <div
+        role="tablist"
+        aria-label="חלוקת לשונית החיות שלי"
+        className="inline-flex flex-wrap items-center gap-2 p-1.5 bg-white border border-[#CBD5CE] rounded-2xl shadow-xs"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'animals'}
+          onClick={() => {
+            if (subTab === 'animals') return;
+            onGuardAction(() => setSubTab('animals'));
+          }}
+          className={`inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl text-sm font-bold transition-colors cursor-pointer ${
+            subTab === 'animals'
+              ? 'bg-[#0F764A] text-white shadow-xs'
+              : 'text-[#3F4D44] hover:text-[#111C16] hover:bg-[#F4F7F2]'
+          }`}
+        >
+          <PawPrint className="w-4 h-4" aria-hidden="true" />
+          <span>החיות שלי</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'reminders'}
+          onClick={() => setSubTab('reminders')}
+          className={`inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl text-sm font-bold transition-colors cursor-pointer ${
+            subTab === 'reminders'
+              ? 'bg-[#0F764A] text-white shadow-xs'
+              : 'text-[#3F4D44] hover:text-[#111C16] hover:bg-[#F4F7F2]'
+          }`}
+        >
+          <Bell className="w-4 h-4" aria-hidden="true" />
+          <span>תזכורות</span>
+          {notes.length + quotes.length > 0 && (
+            <span
+              className={`tabular-nums text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                subTab === 'reminders'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[#ECFDF5] text-[#065F46]'
+              }`}
+            >
+              {notes.length + quotes.length}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {subTab === 'reminders' ? (
+        <RemindersPanel
+          notes={notes}
+          quotes={quotes}
+          onSaveNote={onSaveNote}
+          onDeleteNote={onDeleteNote}
+          onSaveQuote={onSaveQuote}
+          onDeleteQuote={onDeleteQuote}
+          onDirtyChange={onRemindersDirtyChange}
+          onGuardAction={onGuardAction}
+        />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-5">
           <form
@@ -427,6 +518,7 @@ export function AnimalsView({
           </div>
         </aside>
       </div>
+      )}
     </div>
   );
 }

@@ -5,7 +5,14 @@ import {
   DEFAULT_BUSINESS_PROFILE,
   DEFAULT_KINDERGARTENS,
 } from '../data/initialData';
-import { ActivitySession, Animal, BusinessProfile, Kindergarten } from '../types';
+import {
+  ActivitySession,
+  Animal,
+  BusinessProfile,
+  GeneralNote,
+  Kindergarten,
+  PriceQuote,
+} from '../types';
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
 const supabaseKey =
@@ -21,6 +28,8 @@ const STORAGE_KEYS = {
   animals: 'geula_animals_animals_v1',
   sessions: 'geula_animals_sessions_v1',
   profile: 'geula_animals_profile_v1',
+  notes: 'geula_animals_notes_v1',
+  quotes: 'geula_animals_quotes_v1',
 };
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -158,6 +167,61 @@ function sanitizeSessions(raw: unknown): ActivitySession[] {
   return out;
 }
 
+function sanitizeNotes(raw: unknown): GeneralNote[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GeneralNote[] = [];
+  const nowIso = new Date().toISOString();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.id !== 'string' || !rec.id.trim()) continue;
+    if (typeof rec.text !== 'string' || !rec.text.trim()) continue;
+    const createdAt =
+      typeof rec.createdAt === 'string' && rec.createdAt ? rec.createdAt : nowIso;
+    const updatedAt =
+      typeof rec.updatedAt === 'string' && rec.updatedAt ? rec.updatedAt : createdAt;
+    out.push({
+      id: rec.id,
+      text: rec.text.trim(),
+      createdAt,
+      updatedAt,
+    });
+  }
+  return out;
+}
+
+function sanitizeQuotes(raw: unknown): PriceQuote[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PriceQuote[] = [];
+  const nowIso = new Date().toISOString();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.id !== 'string' || !rec.id.trim()) continue;
+    if (typeof rec.clientName !== 'string' || !rec.clientName.trim()) continue;
+    const quotedPrice =
+      typeof rec.quotedPrice === 'number' &&
+      Number.isFinite(rec.quotedPrice) &&
+      rec.quotedPrice >= 0
+        ? rec.quotedPrice
+        : 0;
+    const createdAt =
+      typeof rec.createdAt === 'string' && rec.createdAt ? rec.createdAt : nowIso;
+    const updatedAt =
+      typeof rec.updatedAt === 'string' && rec.updatedAt ? rec.updatedAt : createdAt;
+    out.push({
+      id: rec.id,
+      clientName: rec.clientName.trim(),
+      requestDetails:
+        typeof rec.requestDetails === 'string' ? rec.requestDetails.trim() : '',
+      quotedPrice,
+      createdAt,
+      updatedAt,
+    });
+  }
+  return out;
+}
+
 export function useAppStorage() {
   const [kindergartens, setKindergartens] = useState<Kindergarten[]>(() => {
     const isInit = localStorage.getItem(STORAGE_KEYS.initialized);
@@ -179,6 +243,14 @@ export function useAppStorage() {
 
   const [profile, setProfile] = useState<BusinessProfile>(() => {
     return readStorage<BusinessProfile>(STORAGE_KEYS.profile, DEFAULT_BUSINESS_PROFILE);
+  });
+
+  const [notes, setNotes] = useState<GeneralNote[]>(() => {
+    return sanitizeNotes(readStorage<GeneralNote[]>(STORAGE_KEYS.notes, []));
+  });
+
+  const [quotes, setQuotes] = useState<PriceQuote[]>(() => {
+    return sanitizeQuotes(readStorage<PriceQuote[]>(STORAGE_KEYS.quotes, []));
   });
 
   const isLoadedFromCloud = useRef(false);
@@ -257,6 +329,8 @@ export function useAppStorage() {
       localStorage.setItem(STORAGE_KEYS.animals, JSON.stringify(animals));
       localStorage.setItem(STORAGE_KEYS.sessions, JSON.stringify(sessions));
       localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(profile));
+      localStorage.setItem(STORAGE_KEYS.notes, JSON.stringify(notes));
+      localStorage.setItem(STORAGE_KEYS.quotes, JSON.stringify(quotes));
     } catch {
       // Ignore storage quota errors
     }
@@ -284,7 +358,7 @@ export function useAppStorage() {
     }, 300);
 
     return () => clearTimeout(timeout);
-  }, [kindergartens, animals, sessions, profile]);
+  }, [kindergartens, animals, sessions, profile, notes, quotes]);
 
   const clearSessionsOnly = () => {
     setSessions([]);
@@ -306,6 +380,8 @@ export function useAppStorage() {
         kindergartens,
         animals,
         sessions,
+        notes,
+        quotes,
       },
       null,
       2
@@ -333,6 +409,12 @@ export function useAppStorage() {
       setKindergartens(nextKgs);
       setAnimals(nextAnimals);
       setSessions(nextSessions);
+      if (Array.isArray(parsed.notes)) {
+        setNotes(sanitizeNotes(parsed.notes));
+      }
+      if (Array.isArray(parsed.quotes)) {
+        setQuotes(sanitizeQuotes(parsed.quotes));
+      }
       if (parsed.profile && typeof parsed.profile === 'object' && typeof parsed.profile.businessName === 'string') {
         setProfile({
           businessName:
@@ -362,6 +444,10 @@ export function useAppStorage() {
     setSessions,
     profile,
     setProfile,
+    notes,
+    setNotes,
+    quotes,
+    setQuotes,
     clearSessionsOnly,
     resetToDemoData,
     exportBackupJson,

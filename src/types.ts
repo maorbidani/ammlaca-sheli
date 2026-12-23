@@ -176,6 +176,22 @@ export interface BusinessProfile {
   phone: string;
 }
 
+export interface GeneralNote {
+  id: string;
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PriceQuote {
+  id: string;
+  clientName: string;
+  requestDetails: string;
+  quotedPrice: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type AppTab =
   | 'calendar'
   | 'weekly'
